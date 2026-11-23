@@ -1,0 +1,15 @@
+*
+!Dockerfile
+!server.py
+!index.html
+!account-runtime.js
+!product-ui.js
+!product-ui.css
+!manifest.webmanifest
+!athlete-os-strava-icon.png
+
+!cloud_database.py
+!requirements.txt
+!mobile-runtime.js
+!mobile-worker.js
+!offline.html

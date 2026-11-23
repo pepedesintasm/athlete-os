@@ -1,0 +1,24 @@
+{
+  "name": "ATHLETE OS · Tu centro de rendimiento",
+  "short_name": "ATHLETE OS",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07090c",
+  "theme_color": "#0b0d0e",
+  "icons": [
+    {
+      "src": "/athlete-os-strava-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "id": "/",
+  "lang": "es",
+  "description": "Tu entrenamiento, tu progreso y tu próximo objetivo.",
+  "categories": [
+    "health",
+    "fitness"
+  ]
+}

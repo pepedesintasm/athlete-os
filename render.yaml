@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: athlete-os
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REQUIRE_DATABASE_URL
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: REGISTRATION_MODE
+        value: invite
+      - key: REGISTRATION_CODE
+        generateValue: true
