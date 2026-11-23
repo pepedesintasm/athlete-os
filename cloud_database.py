@@ -30,6 +30,13 @@ def postgres_database(url):
             yield PostgresDatabase(connection)
     except psycopg.IntegrityError:
         raise sqlite3.IntegrityError('Conflicto de integridad en la cuenta.') from None
-    except psycopg.Error:
+    except psycopg.Error as error:
         # Do not expose connection strings, passwords or query values in errors.
-        raise sqlite3.OperationalError('No se pudo completar la operación en el almacenamiento remoto.') from None
+        code = error.sqlstate or 'sin-codigo'
+        category = type(error).__name__
+        detail = str(error).lower()
+        if 'password authentication failed' in detail: category = 'CredencialesRechazadas'
+        elif 'tenant or user not found' in detail: category = 'UsuarioPoolerNoEncontrado'
+        elif 'timeout' in detail: category = 'TiempoDeConexionAgotado'
+        elif 'could not translate host name' in detail: category = 'ServidorNoEncontrado'
+        raise sqlite3.OperationalError(f'Almacenamiento remoto: {category} ({code}).') from None
