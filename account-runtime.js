@@ -125,7 +125,7 @@
     const controller = new AbortController(), upstream = options.signal || input?.signal;
     const abort = () => controller.abort();
     if (upstream?.aborted) abort(); else upstream?.addEventListener('abort', abort, { once: true });
-    const timeout = setTimeout(abort, /\/strava\/(sync|activities)/.test(url.pathname) ? 65000 : 20000);
+    const timeout = setTimeout(abort, /\/strava\/(sync|activities|weeks)/.test(url.pathname) ? 65000 : 20000);
     const headers = new Headers(options.headers || input?.headers || {});
     if (activeEmail && !/\/auth\/(login|register|status)$/.test(url.pathname)) headers.set('X-Athlete-Account', activeEmail);
     try {

@@ -127,12 +127,38 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
  window.mergeLocalActivities=function(){originalMerge();DATA.activities.forEach(restoreCachedStravaSamples);DATA.heart_rate=model().heart};
  window.renderWeeklyStreak=function(activities){const m=athletePerformanceModel(activities);document.getElementById('stat-streak').textContent=`${m.streak} semanas`;document.getElementById('streak-foot').textContent=m.activeThisWeek?'Semana actual incluida':'La semana actual sigue abierta';};
  const originalHome=window.renderProductHome;
- function extraHome(){
-  let host=document.getElementById('performance-milestones');if(!host){host=document.createElement('div');host.id='performance-milestones';host.className='performance-milestones';document.querySelector('.product-hero-grid')?.after(host)}
-  const m=model(),race=goal(),days=race?Math.max(0,Math.ceil((new Date(race.date+'T00:00:00')-new Date())/86400000)):0;
-  host.innerHTML=`<article class="milestone-card"><span class="milestone-icon">↗</span><div><small>TU CONSTANCIA</small><strong>${m.streak} semanas seguidas</strong><p>${m.activeThisWeek?'Esta semana ya cuenta.':'Esta semana aún está abierta.'} Mejor racha: ${m.best} semanas.</p></div></article><article class="milestone-card race-goal"><span class="milestone-icon">⚑</span><div><small>PRÓXIMO OBJETIVO · 7 FEB 2027</small><strong>Duatlón Sprint <em>${days} días</em></strong><p>Carrera · bici · carrera. Tu próximo reto.</p></div></article>`;
-  if(!race)host.querySelector(".race-goal")?.remove();
+ let checkingWeeks=false, checkedLog=null;
+ function weekEvidence(){try{return JSON.parse(localStorage.getItem('athleteWeeklyStreakV1')||'null')}catch{return null}}
+ function summaryStreak(){
+  const evidence=weekEvidence(),rows=[...DATA.activities];
+  if(Array.isArray(evidence?.weeks))for(const date of evidence.weeks)rows.push({date,sport:'Calendar'});
+  return { ...athletePerformanceModel(rows), verified:Array.isArray(evidence?.weeks), checked:evidence?.checked_at };
  }
+ async function reconcileWeeks(){
+  if(checkingWeeks)return;
+  const cache=weekEvidence(),log=localStorage.getItem('athleteStravaSyncLogV1')||'';
+  if(checkedLog===log)return;
+  if(cache?.checked_at>Date.now()/1000-86400&&cache.syncLog===log)return;
+  checkingWeeks=true;checkedLog=log;
+  try{const status=await fetch('/api/strava/status').then(r=>r.json());if(!status.connected)return;
+   const r=await fetch('/api/strava/weeks');const result=await r.json();if(!r.ok||!Array.isArray(result.weeks))throw Error('No se pudo contrastar la racha');
+   localStorage.setItem('athleteWeeklyStreakV1',JSON.stringify({...result,syncLog:log}));await window.flushAthleteStateSync();extraHome();
+  }catch(_){/* Keep the measured local streak visible if Strava is unavailable. */}finally{checkingWeeks=false;}
+ }
+ function extraHome(){
+  const root=document.getElementById('product-home');if(!root)return;
+  let host=document.getElementById('performance-milestones');if(!host){host=document.createElement('div');host.id='performance-milestones';host.className='performance-milestones';document.querySelector('.product-hero-grid')?.after(host)}
+  const m=summaryStreak(),race=goal(),target=race&&/^\d{4}-\d{2}-\d{2}$/.test(race.date)?new Date(race.date+'T12:00:00'):null;
+  const today=new Date();today.setHours(12,0,0,0);const days=target?Math.max(0,Math.round((target-today)/86400000)):0;
+  const dateLabel=target?target.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}):'';
+  host.innerHTML=`<article class="milestone-card streak-spotlight"><div class="streak-top"><small>SEMANA A SEMANA</small><span class="streak-flame" aria-hidden="true">🔥</span></div><div class="streak-number">${m.streak}<span>semanas<br>en movimiento</span></div><div class="streak-trail" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i class="${i<Math.min(12,m.streak)?'lit':''}"></i>`).join('')}</div><p>${m.activeThisWeek?'✓ Esta semana ya suma':'Tu próxima sesión mantiene la racha'}</p><details><summary>Cómo se calcula</summary><p>Una actividad por semana, de lunes a domingo. La semana actual no corta la racha mientras esté abierta. ${m.verified?'Calendario contrastado con Strava.':'Calculada con las actividades cargadas; pendiente de contrastar con Strava.'}</p></details></article>${race&&target?`<article class="milestone-card race-goal"><div class="goal-heading"><small>EN EL HORIZONTE</small><span>⚑</span></div><h2>${esc(race.name||'Tu próximo objetivo')}</h2><div class="goal-countdown"><strong>${days}</strong><span>${days?'días para dar el paso':'Es el día'}</span></div><div class="goal-disciplines"><span>🏃 Carrera</span><i>→</i><span>🚴 Bici</span><i>→</i><span>🏃 Carrera</span></div><div class="goal-footer"><time datetime="${esc(race.date)}">${esc(dateLabel)}</time><button data-product-goto="training">Ver mi plan ↗</button></div></article>`:''}`;
+  const globe=document.querySelector('.global-journey-card');
+  if(globe){host.before(globe);globe.classList.add('home-globe');globe.querySelector('h2').innerHTML='Tu esfuerzo.<br><span>Sin fronteras.</span>';globe.querySelector('.globe-header h3').textContent='Tu mundo en movimiento';renderGlobalJourney();requestAnimationFrame(()=>{enableWorldGlobe();safelyDrawWorldGlobe()});}
+  const intro=root.querySelector('.product-intro h1');if(intro)intro.textContent='Todo lo que estás construyendo.';
+  const copy=document.getElementById('product-today-copy');if(copy)copy.textContent='Tu sesión, bloque a bloque.';
+  reconcileWeeks();
+ }
+
  window.renderProductHome=function(){originalHome();extraHome()};
  const oldInit=window.init;window.init=function(){oldInit();extraHome();renderPaceHistory();};
  const oldNav=window.navTo;window.navTo=function(page){oldNav(page);if(page==='overview')extraHome();if(page==='heart')renderPaceHistory();};

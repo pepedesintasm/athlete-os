@@ -8,6 +8,7 @@ from email.message import EmailMessage
 from pathlib import Path
 from http.cookies import SimpleCookie
 from contextlib import contextmanager
+import datetime
 import calendar
 import hashlib
 import hmac
@@ -471,6 +472,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ready": True, "configured": bool(client_id and secret), "connected": connected,
                                      "client_id": client_id, "secret_saved": bool(secret), "in_app_credentials": True})
                 return
+            if url.path == "/api/strava/weeks":
+                self.strava_weeks(email)
+                return
             if url.path == "/api/strava/connect":
                 self.oauth_connect(email)
                 return
@@ -540,6 +544,32 @@ class Handler(BaseHTTPRequestHandler):
             self.redirect("/?strava=connected")
         except Exception:
             self.redirect("/?strava=error")
+
+    def strava_weeks(self, email):
+        """Reconcile calendar presence only; never import or remove activity records."""
+        try:
+            access = ensure_access_token(email)
+            weeks, started = set(), time.monotonic()
+            for page in range(1, 21):
+                if time.monotonic() - started > 45:
+                    raise ValueError("No se pudo completar la revisión de la racha. Vuelve a intentarlo.")
+                query = urlencode({"page": page, "per_page": 200})
+                rows = request_json(f"https://www.strava.com/api/v3/athlete/activities?{query}", headers={"Authorization": f"Bearer {access}"})
+                if not isinstance(rows, list):
+                    raise ValueError("No se pudo leer el calendario de Strava.")
+                for row in rows:
+                    value = str(row.get("start_date_local") or row.get("start_date") or "")[:10]
+                    try:
+                        day = datetime.date.fromisoformat(value)
+                    except ValueError:
+                        continue
+                    weeks.add((day - datetime.timedelta(days=day.weekday())).isoformat())
+                if len(rows) < 200:
+                    self.send_json(200, {"weeks": sorted(weeks), "checked_at": int(time.time()), "source": "Strava"})
+                    return
+            raise ValueError("El calendario es demasiado grande para completar la revisión de una vez.")
+        except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+            self.strava_error(email, exc)
 
     def strava_read(self, email, url):
         try:
