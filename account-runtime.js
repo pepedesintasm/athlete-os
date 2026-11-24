@@ -172,13 +172,34 @@
     } finally { storagePaused = false; }
     try { cachedStravaActivitySummaries = null; } catch (_) {}
   }
+  // Recovery copies can exceed localStorage's small quota on iOS. Keep them in IndexedDB.
+  let journalQueue = Promise.resolve();
+  function journalOperation(key, value, read = false) {
+    return new Promise((resolve, reject) => {
+      const opening = indexedDB.open('athlete-recovery-v1', 1);
+      opening.onupgradeneeded = () => opening.result.createObjectStore('drafts');
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const db = opening.result, tx = db.transaction('drafts', read ? 'readonly' : 'readwrite');
+        const store = tx.objectStore('drafts');
+        const req = read ? store.get(key) : value ? store.put(value, key) : store.delete(key);
+        tx.oncomplete = () => { db.close(); resolve(req.result); };
+        tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || new Error('No se pudo guardar la recuperación.')); };
+      };
+    });
+  }
   function persistDraft() {
-    if (!activeEmail || recovering) return;
-    try {
-      if (sync.dirty.size) nativeSet.call(localStorage, draftKey(), JSON.stringify({ entries: sync.draft() }));
-      else nativeRemove.call(localStorage, draftKey());
-      journalFailed = false;
-    } catch (_) { journalFailed = true; }
+    if (!activeEmail || recovering) return journalQueue;
+    const key = draftKey(), draft = sync.dirty.size ? { entries: sync.draft() } : null;
+    journalQueue = journalQueue.catch(() => {}).then(() => journalOperation(key, draft)).then(() => {
+      nativeRemove.call(localStorage, key); journalFailed = false;
+      const banner = document.getElementById('account-sync-notice');
+      if (banner?.dataset.journalOnly === 'true') banner.hidden = true;
+    }).catch(() => {
+      journalFailed = Boolean(sync.dirty.size);
+      if (journalFailed) syncNotice('error', new Error('No se pudo guardar la recuperación en este dispositivo. Mantén la app abierta hasta que termine el guardado en tu cuenta.'), true);
+    });
+    return journalQueue;
   }
   function downloadPending() {
     const data = {};
@@ -187,8 +208,8 @@
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = 'athlete-os-cambios-pendientes.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function syncNotice(status, error) {
-    persistDraft();
+  function syncNotice(status, error, skipJournal = false) {
+    if (!skipJournal) persistDraft();
     let banner = document.getElementById('account-sync-notice');
     if (!banner) {
       banner = document.createElement('div'); banner.id = 'account-sync-notice'; banner.setAttribute('role', 'status');
@@ -203,6 +224,7 @@
       });
       discard.className = 'account-sync-discard'; document.body.appendChild(banner);
     }
+    banner.dataset.journalOnly = String(skipJournal);
     banner.hidden = status !== 'error' && !journalFailed;
     if (!banner.hidden) banner.querySelector('.account-sync-message').textContent = journalFailed
       ? 'No hay espacio para guardar una copia de los cambios pendientes en este navegador. Mantén la página abierta, reintenta el guardado o descarga una copia.'
@@ -236,10 +258,11 @@
   window.athleteSharedStateSnapshot = sharedSnapshot;
   window.scheduleAthleteStateSync = scheduleSync;
   window.enableAthleteStateSync = () => {};
-  window.flushAthleteStateSync = async function () { clearTimeout(timer); await sync.flush(); };
+  window.flushAthleteStateSync = async function () { clearTimeout(timer); await sync.flush(); await persistDraft(); };
   window.loadAthleteSharedState = async function () {
     let draft = null;
     try { draft = JSON.parse(nativeGet.call(localStorage, draftKey()) || 'null'); } catch (_) {}
+    try { draft = await journalOperation(draftKey(), null, true) || draft; } catch (_) {}
     recovering = true;
     try { await sync.load(); if (draft?.entries) sync.restore(draft.entries); }
     finally { recovering = false; }
