@@ -1,0 +1,19 @@
+name: Weekly training plan
+on:
+  schedule:
+    - cron: '0 22,23 * * 6'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Generate next week's plans
+        env:
+          WEEKLY_PLAN_SECRET: ${{ secrets.WEEKLY_PLAN_SECRET }}
+        run: |
+          test -n "$WEEKLY_PLAN_SECRET"
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 15 --max-time 100 \
+            -H "Authorization: Bearer $WEEKLY_PLAN_SECRET" \
+            https://athlete-os-0xmd.onrender.com/api/internal/weekly-plan
