@@ -748,6 +748,8 @@ function interpretCoachRequestLegacy(text, plans, todayKey, completedKeys=[]){
 function interpretCoachRequest(text, plans, todayKey, completedKeys=[], context={}) {
  const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  let input=norm(text);
+ // Registered activities are immutable; editing today's remaining plan is allowed.
+ if(/\b(quita|elimina|borra|pon|anade|incluye|sustituye|cambia|quiero|prefiero)\b/.test(input)&&!/\b(mueve|pasa|aplaza|intercambia|ayer)\b/.test(input)) completedKeys=completedKeys.filter(key=>key<todayKey);
  const days='lunes|martes|miercoles|jueves|viernes|sabado|domingo|hoy|manana';
  const resolve=word=>{if(word==='hoy')return todayKey;if(word==='manana'){const d=new Date(todayKey+'T12:00:00');d.setDate(d.getDate()+1);return d.toISOString().slice(0,10)}return plans.find(p=>norm(p.day)===word)?.key};
  const dateWords=input.match(new RegExp('\\b('+days+')\\b','g'))||[];
@@ -797,6 +799,54 @@ async function loadTrainingServerPlan(){
  if(trainingPlanLoading)return;trainingPlanLoading=true;
  try{const response=await fetch('/api/training/week',{credentials:'same-origin'});if(!response.ok)return;const data=await response.json();trainingServerPlan=data;renderTrainingDashboard();}catch{}finally{trainingPlanLoading=false;}
 }
+
+function workoutBlockGuide(title){
+ const t=String(title).toLowerCase();
+ if(/pierna|pecho|espalda|fuerza|tríceps|bíceps|hombro/.test(t))return ['PREPARA · EJECUTA · PROGRESA','Haz 5–8 min de movilidad y 2 series de aproximación del primer ejercicio. Las series indicadas son de trabajo. Elige una carga que deje 2 repeticiones en reserva; respeta el descanso. Sube el peso mínimo cuando completes todas las series con buena técnica.'];
+ if(/serie|interval/.test(t))return ['CALIDAD CONTROLADA','Respeta calentamiento y vuelta a la calma del bloque. En cada repetición busca un esfuerzo 7–8/10, sin esprintar. Recupera trotando suave el tiempo indicado. La última repetición debería parecerse a la primera; si pierdes técnica, termina el bloque.'];
+ if(/tempo/.test(t))return ['FIRME Y SOSTENIBLE','Esfuerzo 6–7/10: puedes decir frases cortas. Empieza conservador y mantén el ritmo estable. No persigas todavía el ritmo objetivo de 10K; usa las sensaciones del día. Respeta las recuperaciones indicadas.'];
+ if(/bici/.test(t))return ['RESISTENCIA SIN CASTIGARTE','Primeros y últimos 5–10 min muy suaves dentro del tiempo previsto. En el tramo central debes poder conversar. Usa un desarrollo cómodo y pedalea con fluidez; evita convertir las subidas en series.'];
+ if(/rodaje|carrera|z2|trote/.test(t))return ['SUMA BASE AERÓBICA','Empieza y termina 5 min más suave, dentro del tiempo indicado. Mantén un esfuerzo 3–4/10 y conversación completa. Si el pulso sube y cuesta hablar, baja el ritmo o alterna caminar. Hoy importa la facilidad, no la velocidad.'];
+ return ['CÓMO HACERLO','Sigue las fases en el orden indicado. Ajusta el esfuerzo a tus sensaciones y conserva una ejecución controlada. Puedes personalizar cada fase en Editar entreno.'];
+}
+function openWorkoutEditor(plan, weekPlans){
+ const previousFocus=document.activeElement;
+ const draft=JSON.parse(JSON.stringify(plan));
+ draft.groups=draft.groups?.length?draft.groups:(draft.exercises?.length?[{title:'Bloque principal',items:draft.exercises}]:[]);
+ const dialog=document.createElement('dialog');dialog.className='workout-editor';
+ const sports=['Run','Ride','Weight Training','Workout'];const names=['🏃 Carrera','🚴 Bici','🏋️ Fuerza','🧘 Otro'];
+ dialog.innerHTML=`<form><header><div><small>TU PLAN · ${esc(plan.day)}</small><h2>Hazlo a tu medida</h2></div><button type="button" data-close aria-label="Cerrar editor">✕</button></header><p>Editas lo previsto. Las actividades que ya has registrado se conservan.</p><label>Nombre del entrenamiento<input name="title" required maxlength="160" value="${esc(plan.title)}"></label><div class="workout-editor-columns"><label>Día<select name="destination">${weekPlans.map(p=>`<option value="${p.key}" ${p.key===plan.key?'selected':''}>${esc(p.day)}</option>`).join('')}</select></label><label>Duración prevista<input name="duration" maxlength="80" value="${esc(plan.duration||'')}"></label></div><fieldset><legend>Deportes</legend>${sports.map((v,i)=>`<label class="sport-choice"><input type="checkbox" name="sport" value="${v}" ${plan.sports?.includes(v)?'checked':''}>${names[i]}</label>`).join('')}</fieldset><label>Objetivo y sensaciones<textarea name="purpose" rows="3" maxlength="1200">${esc(plan.purpose||'')}</textarea></label><h3>Bloques del entrenamiento</h3><div data-blocks></div><button type="button" data-add>＋ Añadir bloque</button><p class="workout-transfer-note" hidden>Si cambias de día, se intercambiarán ambos planes para conservar lo previsto en el destino.</p><p role="status" data-status></p><footer><button type="button" data-rest>Dejar este día libre</button><button type="submit" class="primary-button">Guardar cambios</button></footer></form>`;
+ document.body.appendChild(dialog);
+ const form=dialog.querySelector('form'), blocks=dialog.querySelector('[data-blocks]'), status=dialog.querySelector('[data-status]');
+ const close=()=>{dialog.close();dialog.remove();previousFocus?.focus()};
+ dialog.querySelector('[data-close]').onclick=close;
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
+ const capture=()=>{draft.groups=[...blocks.children].map(el=>({title:el.querySelector('[data-name]').value.trim(),items:[...el.querySelectorAll('[data-row]')].map(row=>[row.querySelector('[data-exercise]').value.trim(),row.querySelector('[data-dose]').value.trim()]).filter(x=>x[0])}));};
+ const draw=()=>{blocks.innerHTML=draft.groups.map((g,i)=>`<section class="workout-edit-block"><header><label>Bloque ${i+1}<input data-name required maxlength="100" value="${esc(g.title)}"></label><button type="button" data-remove="${i}" aria-label="Quitar bloque ${i+1}">Quitar</button></header>${g.items.map(x=>`<div data-row><label>Ejercicio o fase<input data-exercise maxlength="140" value="${esc(x[0])}"></label><label>Series, tiempo, intensidad y descanso<input data-dose maxlength="240" value="${esc(x[1])}"></label><button type="button" data-delete-row aria-label="Quitar ejercicio">×</button></div>`).join('')}<button type="button" data-add-row="${i}">＋ Ejercicio o fase</button></section>`).join('');
+ blocks.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{capture();draft.groups.splice(Number(b.dataset.remove),1);draw()});
+ blocks.querySelectorAll('[data-add-row]').forEach(b=>b.onclick=()=>{capture();draft.groups[Number(b.dataset.addRow)].items.push(['','']);draw()});
+ blocks.querySelectorAll('[data-delete-row]').forEach(b=>b.onclick=()=>b.closest('[data-row]').remove());};draw();
+ dialog.querySelector('[data-add]').onclick=()=>{capture();draft.groups.push({title:'Nuevo bloque',items:[['','']]});draw()};
+ form.elements.destination.onchange=()=>{dialog.querySelector('.workout-transfer-note').hidden=form.elements.destination.value===plan.key};
+ let busy=false;
+ const save=async(rest=false)=>{
+ if(busy)return;if(!rest&&!form.reportValidity())return;
+ capture();const destination=rest?plan.key:form.elements.destination.value;
+ const selected=[...form.querySelectorAll('[name="sport"]:checked')].map(x=>x.value);
+ const next=rest?{...plan,title:'Descanso',duration:'Sin sesión prevista',sports:[],type:'rest',groups:[],exercises:[],purpose:'Día libre. Retoma el plan cuando estés preparado.',tags:[]}:{...draft,title:form.elements.title.value.trim(),duration:form.elements.duration.value.trim(),purpose:form.elements.purpose.value.trim(),sports:selected,type:selected.includes('Weight Training')?'strength':selected.includes('Run')?'run':selected.includes('Ride')?'ride':'rest',exercises:[],tags:[]};
+ try{
+ const overrides=JSON.parse(localStorage.getItem('athleteTrainingOverridesV1')||'{}');const history=JSON.parse(localStorage.getItem('athleteTrainingChatV1')||'[]');
+ history.push({role:'assistant',text:'Ajuste desde el editor de '+plan.day,beforePlan:JSON.parse(JSON.stringify(overrides))});
+ if(destination!==plan.key){const other=weekPlans.find(p=>p.key===destination);overrides[plan.key]={...other,key:plan.key,day:plan.day,reason:'Intercambiado desde el editor.'};}
+ overrides[destination]={...next,key:destination,reason:'Personalizado por ti.',adjusted:true};
+ localStorage.setItem('athleteTrainingChatV1',JSON.stringify(history.slice(-24)));localStorage.setItem('athleteTrainingOverridesV1',JSON.stringify(overrides));
+ busy=true;form.querySelectorAll('button').forEach(b=>b.disabled=true);status.textContent='Guardando tus cambios…';
+ await flushAthleteStateSync();close();renderTrainingDashboard();
+ }catch{status.textContent='Cambio guardado en este dispositivo, pendiente de sincronización. Comprueba la conexión y vuelve a guardar.';busy=false;form.querySelectorAll('button').forEach(b=>b.disabled=false);}
+ };
+ form.onsubmit=e=>{e.preventDefault();save()};dialog.querySelector('[data-rest]').onclick=()=>save(true);dialog.showModal();
+}
+
 function renderTrainingDashboard(){
   const host=document.getElementById("training-week-grid");
   if(!host)return;
@@ -887,9 +937,9 @@ function renderTrainingDashboard(){
     const icons=p.sports?.length?p.sports.map(sportIcon).join(""):`<span>↗</span>`;
     const tags=(p.tags||[]).map(t=>`<span class="training-day-tag">${esc(t)}</span>`).join("");
     const groups=p.groups?.length?p.groups:(p.exercises?.length?[{title:p.type==="strength"?"Ejercicios de fuerza":"Bloque principal",items:p.exercises}]:[]);
-    const exercises=groups.length?`<details class="training-exercise-details" ${isToday?"open":""}><summary>${p.type==="strength"?"Ver ejercicios y bloques":"Ver bloques y estructura"}</summary>${groups.map(g=>`<section class="training-exercise-group"><h4>${esc(g.title)}</h4><ul class="training-exercise-list">${(g.items||[]).map(x=>`<li><span>${esc(x[0])}</span><b>${esc(x[1])}</b></li>`).join("")}</ul></section>`).join("")}</details>`:"";
+    const exercises=groups.length?`<details class="training-exercise-details" ${isToday?"open":""}><summary>${p.type==="strength"?"Ver ejercicios y bloques":"Ver bloques y estructura"}</summary>${groups.map(g=>`<section class="training-exercise-group"><h4>${esc(g.title)}</h4><ul class="training-exercise-list">${(g.items||[]).map(x=>`<li><span>${esc(x[0])}</span><b>${esc(x[1])}</b></li>`).join("")}</ul><details class="workout-guide"><summary>${esc(workoutBlockGuide(g.title)[0])}</summary><p>${esc(workoutBlockGuide(g.title)[1])}</p></details></section>`).join("")}</details>`:"";
     const actualHtml=hasActual?`<div class="training-day-actual"><strong>Registrado:</strong> ${actual.map(a=>esc(activityDisplayName(a))).join(" · ")}</div>`:"";
-    return `<article class="training-day-card ${classType}${isToday?" today":""}${hasActual?" done":""}${p.adjusted?" adjusted":""}"><div class="training-day-top"><span class="training-day-name">${esc(p.day)}</span>${status}</div><div class="training-day-date">${esc(dateText)}</div><div class="training-day-session-head"><span class="training-day-sport-icons">${icons}</span><h3 class="training-day-session-title">${esc(p.title)}</h3><span class="training-day-duration">${esc(p.duration||"")}</span></div><p class="training-day-purpose">${esc(p.purpose||"")}</p><div class="training-day-tags">${tags}</div>${groups.length?`<div class="training-block-preview">${groups.map((g,n)=>`<span><b>${String(n+1).padStart(2,"0")}</b>${esc(g.title)}</span>`).join("")}</div>`:""}${exercises}<button type="button" class="training-adjust-day" data-adjust-day="${esc(p.day)}">Ajustar este día ↗</button>${actualHtml}${p.reason?`<div class="training-day-actual"><strong>Ajuste:</strong> ${esc(p.reason)}</div>`:""}</article>`;
+    return `<article class="training-day-card ${classType}${isToday?" today":""}${hasActual?" done":""}${p.adjusted?" adjusted":""}"><div class="training-day-top"><span class="training-day-name">${esc(p.day)}</span>${status}</div><div class="training-day-date">${esc(dateText)}</div><div class="training-day-session-head"><span class="training-day-sport-icons">${icons}</span><h3 class="training-day-session-title">${esc(p.title)}</h3><span class="training-day-duration">${esc(p.duration||"")}</span></div><p class="training-day-purpose">${esc(p.purpose||"")}</p><div class="training-day-tags">${tags}</div>${groups.length?`<div class="training-block-preview">${groups.map((g,n)=>`<span><b>${String(n+1).padStart(2,"0")}</b>${esc(g.title)}</span>`).join("")}</div>`:""}${exercises}<div class="training-card-actions"><button type="button" class="training-edit-day" data-edit-day="${esc(p.key)}">Editar entreno</button><button type="button" class="training-adjust-day" data-adjust-day="${esc(p.day)}">Pedir al Coach ↗</button></div>${actualHtml}${p.reason?`<div class="training-day-actual"><strong>Ajuste:</strong> ${esc(p.reason)}</div>`:""}</article>`;
   }).join("");
   const plannedRuns=weekPlans.filter(p=>p.sports?.includes("Run")).length,plannedStrength=weekPlans.filter(p=>p.sports?.includes("Weight Training")).length,plannedRides=weekPlans.filter(p=>p.sports?.includes("Ride")).length;
   const isTransitionWeek=keyOf(monday)==="2026-11-16";const planNote=isTransitionWeek?"Semana puente: sin meter calidad extra tras los cambios ya acordados":"Duatlón + 10K · "+(loadMode==="progress"?"Z2, series y tempo":loadMode==="taper"?"semana de competición":"una sesión de calidad y rodajes fáciles")+" · "+loadModeText;document.getElementById("training-plan-footer").innerHTML="<span><strong>Reparto planificado:</strong> "+plannedRuns+" carrera · "+plannedStrength+" fuerza · "+plannedRides+" bici</span><span>"+planNote+" · "+(longRideDay===-1?"bici larga pausada":"salida larga "+(longRideDay===6?"el sábado":"el domingo"))+"</span>";const weeklySummary=document.getElementById("training-week-summary");if(weeklySummary)weeklySummary.textContent=`Esta semana: ${plannedRuns} carreras, ${plannedStrength} sesiones de fuerza y ${plannedRides} bloque${plannedRides===1?"":"s"} de bici; ${longRideDay===-1?"salida larga pausada":"salida larga el "+(longRideDay===6?"sábado":"domingo")}. Abre cada día para ver los detalles.`;
@@ -1100,6 +1150,7 @@ function renderTrainingDashboard(){
   const chatInput=document.getElementById("training-chat-input"),chatForm=document.getElementById("training-chat-form");
   chatForm.onsubmit=e=>{e.preventDefault();if(coachBusy)return;const val=chatInput.value;chatInput.value="";chatInput.style.height="";sendMessage(val)};
   chatInput.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();chatForm.requestSubmit()}};
+  document.querySelectorAll("[data-edit-day]").forEach(button=>button.onclick=()=>openWorkoutEditor(weekPlans.find(p=>p.key===button.dataset.editDay),weekPlans));
   document.querySelectorAll("[data-adjust-day]").forEach(button=>button.onclick=()=>{setTrainingView("coach");chatInput.value=`Quiero cambiar el ${button.dataset.adjustDay.toLowerCase()}: `;chatInput.focus();});
   chatInput.oninput=()=>{chatInput.style.height="auto";chatInput.style.height=Math.min(chatInput.scrollHeight,150)+"px"};
   document.querySelectorAll("[data-training-prompt]").forEach(btn=>btn.onclick=()=>sendMessage(btn.dataset.trainingPrompt));
