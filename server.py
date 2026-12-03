@@ -22,6 +22,7 @@ import sqlite3
 import ssl
 import threading
 import time
+from weekly_planner import generate as generate_week, target_week, MADRID
 
 ROOT = Path(__file__).resolve().parent
 HOST = os.environ.get("HOST", "127.0.0.1")
@@ -49,6 +50,17 @@ RATE_LIMITS = {}
 STRAVA_LOCKS = {}
 STRAVA_LOCKS_LOCK = threading.Lock()
 SHARED_KEYS = set("athleteActivityCalendarYearV1 athleteActivityNotes athleteDeletedActivitiesV1 athleteGlobeOriginSpainV1 athleteHrMax athleteLocalActivitiesV1 athleteStravaActivityMatchesV1 athleteStravaActivitySummariesV1 athleteStravaStreamsV1 athleteStravaSyncAfterV1 athleteStravaSyncLogV1 athleteTrainingChatV1 athleteTrainingLongRideDayV1 athleteTrainingOverridesV1 athleteTrainingViewV1 athleteWeeklyStreakV1 athleteGoalsV1".split())
+
+
+def ensure_weekly_plan(email, monday):
+    with database() as db:
+        row=db.execute("SELECT plan_json FROM weekly_plans WHERE email=? AND week=?",(email,monday.isoformat())).fetchone()
+        if row: return json.loads(row[0])
+        state=db.execute("SELECT state_json FROM app_state WHERE email=?",(email,)).fetchone()
+        plan=generate_week(json.loads(state[0]) if state else {},monday)
+        db.execute("INSERT INTO weekly_plans(email,week,plan_json) VALUES (?,?,?) ON CONFLICT(email,week) DO NOTHING",(email,monday.isoformat(),json.dumps(plan)))
+        row=db.execute("SELECT plan_json FROM weekly_plans WHERE email=? AND week=?",(email,monday.isoformat())).fetchone()
+        return json.loads(row[0])
 
 
 def canonical_origin(value):
@@ -102,6 +114,9 @@ def init_auth_db():
             CREATE TABLE IF NOT EXISTS app_state (
                 email TEXT PRIMARY KEY REFERENCES accounts(email) ON DELETE CASCADE,
                 state_json TEXT NOT NULL DEFAULT '{}', updated_at INTEGER NOT NULL, revision INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS weekly_plans (
+                email TEXT NOT NULL REFERENCES accounts(email) ON DELETE CASCADE,
+                week TEXT NOT NULL, plan_json TEXT NOT NULL, PRIMARY KEY(email,week));
             CREATE TABLE IF NOT EXISTS strava_credentials (
                 email TEXT PRIMARY KEY REFERENCES accounts(email) ON DELETE CASCADE,
                 client_id TEXT NOT NULL, client_secret TEXT NOT NULL);
@@ -439,6 +454,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_get(self):
         url = urlparse(self.path)
+        if url.path == "/api/internal/weekly-plan":
+            secret=os.environ.get("WEEKLY_PLAN_SECRET","")
+            if len(secret)<32 or not hmac.compare_digest(self.headers.get("Authorization", ""), "Bearer "+secret):
+                self.send_json(403,{"error":"Acceso no autorizado."});return
+            now=datetime.datetime.now(MADRID)
+            if now.weekday()!=6 or now.hour!=0:
+                self.send_json(200,{"generated":0,"reason":"outside_schedule"});return
+            with database() as db: accounts=db.execute("SELECT email FROM accounts").fetchall()
+            for row in accounts: ensure_weekly_plan(row[0],target_week(now))
+            self.send_json(200,{"generated":len(accounts)});return
         if url.path == "/api/health":
             with database() as db:
                 db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()
@@ -459,6 +484,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(401, {"error": "Tu sesión ha caducado. Inicia sesión de nuevo.", "code": "session_required"})
                 return
             if not self.account_scope_matches(email):
+                return
+            if url.path == "/api/training/week":
+                now=datetime.datetime.now(MADRID)
+                current=now.date()-datetime.timedelta(days=now.weekday())
+                upcoming=target_week(now)
+                self.send_json(200,{"current":ensure_weekly_plan(email,current),"next":ensure_weekly_plan(email,upcoming) if upcoming!=current else None,"scheduler_configured":bool(os.environ.get("WEEKLY_PLAN_SECRET"))})
                 return
             if url.path == "/api/app-state":
                 with database() as db:
