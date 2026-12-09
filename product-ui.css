@@ -219,3 +219,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 @media(max-width:700px){.hybrid-target-grid{grid-template-columns:1fr}.hybrid-target-grid article{padding:19px}.hybrid-ledger-row{grid-template-columns:66px minmax(0,1fr)}.hybrid-ledger-row strong{grid-column:2}.hybrid-heading button{width:100%}.hybrid-circuit strong{font-size:34px}.hybrid-panel{padding:14px}.hybrid-settings{padding:18px}}
 
 #training.has-hybrid-hub .training-focus-chip{display:none!important}
+
+/* Separate daily execution from the longer-term project. */
+#training .training-view-tabs{grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,560px)}
+#training [role="tabpanel"][hidden]{display:none!important}
+#training:not(.training-project-mode) #training-adaptive-hero{display:none!important}
+#training.training-project-mode #training-week-panel{display:none!important}
+#training #training-week-panel,#training #training-adaptive-hero{grid-area:1 / 1}
+#training .training-mission-strip{display:none}
+@media(max-width:600px){#training .training-view-tabs button{font-size:12px;padding:10px 6px}}
