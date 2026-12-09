@@ -218,4 +218,4 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #training.training-coach-mode .hybrid-hub{display:none}
 @media(max-width:700px){.hybrid-target-grid{grid-template-columns:1fr}.hybrid-target-grid article{padding:19px}.hybrid-ledger-row{grid-template-columns:66px minmax(0,1fr)}.hybrid-ledger-row strong{grid-column:2}.hybrid-heading button{width:100%}.hybrid-circuit strong{font-size:34px}.hybrid-panel{padding:14px}.hybrid-settings{padding:18px}}
 
-#training.has-hybrid-hub .training-focus-chip{display:none}
+#training.has-hybrid-hub .training-focus-chip{display:none!important}
