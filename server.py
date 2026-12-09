@@ -22,6 +22,8 @@ import sqlite3
 import ssl
 import threading
 import time
+import sports_review
+from sports_exchange import unique
 from weekly_planner import generate as generate_week, target_week, MADRID
 
 ROOT = Path(__file__).resolve().parent
@@ -54,13 +56,26 @@ SHARED_KEYS = set("athleteActivityCalendarYearV1 athleteActivityNotes athleteDel
 
 def ensure_weekly_plan(email, monday):
     with database() as db:
+        db.execute("BEGIN IMMEDIATE")
         row=db.execute("SELECT plan_json FROM weekly_plans WHERE email=? AND week=?",(email,monday.isoformat())).fetchone()
-        if row: return json.loads(row[0])
-        state=db.execute("SELECT state_json FROM app_state WHERE email=?",(email,)).fetchone()
-        plan=generate_week(json.loads(state[0]) if state else {},monday)
-        db.execute("INSERT INTO weekly_plans(email,week,plan_json) VALUES (?,?,?) ON CONFLICT(email,week) DO NOTHING",(email,monday.isoformat(),json.dumps(plan)))
-        row=db.execute("SELECT plan_json FROM weekly_plans WHERE email=? AND week=?",(email,monday.isoformat())).fetchone()
-        return json.loads(row[0])
+        saved=json.loads(row[0]) if row else None
+        state_row=db.execute("SELECT state_json FROM app_state WHERE email=?",(email,)).fetchone()
+        state=json.loads(state_row[0]) if state_row else {}
+        from weekly_planner import decode
+        goals=decode(state,'athleteGoalsV1',{})
+        profile=goals.get('hybrid',{}) if isinstance(goals,dict) else {}
+        fingerprint=hashlib.sha256(json.dumps({'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
+        today=datetime.datetime.now(MADRID).date()
+        if saved and (not fingerprint or saved.get('program_fingerprint')==fingerprint or monday+datetime.timedelta(days=6)<today):return saved
+        plan=generate_week(state,monday)
+        if fingerprint:
+            plan['program_fingerprint']=fingerprint
+            if saved:
+                plan['previous_version']={k:v for k,v in saved.items() if k!='previous_version'}
+                for key,value in saved['plans'].items():
+                    if key<today.isoformat():plan['plans'][key]=value
+        db.execute("INSERT INTO weekly_plans(email,week,plan_json) VALUES (?,?,?) ON CONFLICT(email,week) DO UPDATE SET plan_json=excluded.plan_json",(email,monday.isoformat(),json.dumps(plan)))
+        return plan
 
 
 def canonical_origin(value):
@@ -127,6 +142,7 @@ def init_auth_db():
                 session_hash TEXT NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
                 redirect_uri TEXT NOT NULL, expires_at INTEGER NOT NULL);
         ''')
+        sports_review.init(db)
         # Existing local installs can opt in to this DB path; migrate only the one known owner.
         if not DATABASE_URL and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_account'").fetchone():
             owner = db.execute("SELECT email,password_hash,created_at FROM local_account WHERE id=1").fetchone()
@@ -485,6 +501,24 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self.account_scope_matches(email):
                 return
+            if url.path == "/api/training/reviews":
+                with database() as db: reviews=sports_review.list_reviews(db,email)
+                self.send_json(200,{"reviews":reviews});return
+            if url.path == "/api/training/program":
+                now=datetime.datetime.now(MADRID)
+                monday=now.date()-datetime.timedelta(days=now.weekday())
+                with database() as db:
+                    row=db.execute("SELECT state_json FROM app_state WHERE email=?",(email,)).fetchone()
+                state=json.loads(row[0]) if row else {}
+                from weekly_planner import decode
+                goals=decode(state,'athleteGoalsV1',{})
+                try: race=datetime.date.fromisoformat(goals.get('date',''))
+                except (ValueError,TypeError,AttributeError): race=monday
+                try: horizon=datetime.date.fromisoformat(goals.get('hybrid',{}).get('half_date') or '')
+                except (ValueError,TypeError,AttributeError): horizon=race+datetime.timedelta(weeks=5)
+                weeks=max(1,min(26,(horizon-monday).days//7+1))
+                previews=[generate_week(state,monday+datetime.timedelta(weeks=i),now) for i in range(weeks)]
+                self.send_json(200,{"weeks":previews,"preview":True,"note":"Semanas futuras orientativas con tu historial actual. Se recalculan al llegar cada semana; no presuponen entrenamientos completados."});return
             if url.path == "/api/training/week":
                 now=datetime.datetime.now(MADRID)
                 current=now.date()-datetime.timedelta(days=now.weekday())
@@ -519,7 +553,7 @@ class Handler(BaseHTTPRequestHandler):
                         "/athlete-os-strava-icon.png": ("athlete-os-strava-icon.png", "image/png"),
                         "/STRAVA_SETUP.md": ("STRAVA_SETUP.md", "text/markdown; charset=utf-8")}
         # Runtime modules are first-party source assets, never arbitrary file paths.
-        for filename in ("account-runtime.js", "product-ui.js", "product-ui.css", "mobile-runtime.js", "mobile-worker.js"):
+        for filename in ("account-runtime.js", "product-ui.js", "product-ui.css", "mobile-runtime.js", "mobile-worker.js", "sports-review-ui.js", "hybrid-ui.js"):
             static_files["/" + filename] = (filename, "text/css" if filename.endswith(".css") else "text/javascript; charset=utf-8")
         if url.path not in static_files or not (ROOT / static_files[url.path][0]).is_file():
             self.send_json(404, {"error": "No se encontró esta página."})
@@ -700,6 +734,25 @@ class Handler(BaseHTTPRequestHandler):
             with database() as db:
                 db.execute("DELETE FROM sessions WHERE token_hash=?", (self.session_hash(),))
             self.send_json(200, {"authenticated": False}, {"Set-Cookie": self.session_cookie("", 0)})
+            return
+        if path.startswith("/api/training/review/"):
+            payload=self.read_json(250000)
+            action=path.rsplit("/",1)[-1]
+            now=datetime.datetime.now(MADRID)
+            base=ensure_weekly_plan(email,now.date()-datetime.timedelta(days=now.weekday())) if action=="export" else None
+            try:
+                with database() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    if action=="export": result=sports_review.snapshot(db,email,base)
+                    elif action=="stage":
+                        raw=payload.get("proposal_json")
+                        if not isinstance(raw,str): raise ValueError("Importa un archivo JSON de propuesta.")
+                        proposal=json.loads(raw,object_pairs_hook=unique,parse_constant=lambda x: (_ for _ in ()).throw(ValueError("Número no válido.")))
+                        result=sports_review.stage(db,email,proposal)
+                    elif action in {"approve","reject","undo"}: result=sports_review.transition(db,email,str(payload.get("id", "")),action,payload.get("approval_sha256"))
+                    else: raise ValueError("Acción no disponible.")
+                self.send_json(200,result)
+            except sports_review.Conflict as exc:self.send_json(409,{"error":str(exc),"code":"review_conflict"})
             return
         if path == "/api/app-state":
             self.save_state(email)

@@ -69,4 +69,7 @@ def generate(state, monday, now=None):
     plans={}
     for i,p in enumerate(sessions):
         key=(monday+dt.timedelta(days=i)).isoformat();plans[key]={**p,'key':key,'day':names[i]}
-    return {'week':monday.isoformat(),'generated_at':now.isoformat(),'mode':mode,'plans':plans,'basis':{'sessions_28d':len(recent),'runs_28d':len(runs),'minutes_28d':round(sum(map(minutes,recent))),'load_change_pct':round((recent_load/old_load-1)*100) if old_load else None},'note':'Propuesta ajustable basada en actividades guardadas. Los cambios manuales tienen prioridad.'}
+    from hybrid_program import configure
+    draft = {'week':monday.isoformat(),'generated_at':now.isoformat(),'mode':mode,'plans':plans,'basis':{'sessions_28d':len(recent),'runs_28d':len(runs),'minutes_28d':round(sum(map(minutes,recent))),'load_change_pct':round((recent_load/old_load-1)*100) if old_load else None},'note':'Propuesta ajustable basada en actividades guardadas. Los cambios manuales tienen prioridad.'}
+
+    return configure(draft,state,monday,now,decode)
