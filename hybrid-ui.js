@@ -31,12 +31,12 @@ function renderHybridHub(ctx){
   const content=el('div',null,'project-week-list');content.textContent='Preparando tu recorrido…';content.setAttribute('aria-live','polite');path.append(content);hub.append(path);
   const labels={Run:'🏃 Carrera',Ride:'🚴 Bici','Weight Training':'🏋️ Fuerza',Workout:'Actividad'};
   const statuses={recorded:'Registrado',partial:'Registro parcial',unrecorded:'Sin registro',rest:'Descanso',today:'Hoy',upcoming:'Previsto'};
-  fetch('/api/training/program').then(async res=>{const data=await res.json();if(!res.ok)throw Error(data.error||'No se pudo cargar');if(!hub.isConnected)return;content.replaceChildren();let visible=0;const more=el('details',null,'project-later');more.append(el('summary','Ver el resto del recorrido'));for(const week of data.weeks){const ev=week.evidence||{},current=ev.status==='current';const d=el('details',null,'project-week-card '+(current?'is-current':''));const sum=el('summary');sum.append(el('span',current?'AHORA':ev.status==='past'?'TU HISTORIA':'PRÓXIMO PASO','hybrid-kicker'),el('strong','Semana del '+dateLabel(week.week)),el('span',week.phase_label||'Plan orientativo','project-week-phase'),el('small',ev.status==='future'?'Propuesta · se revisa con tu actividad':(ev.sessions||0)+' sesiones · '+(ev.active_days||0)+' días activos'));d.append(sum);
+  fetch('/api/training/program').then(async res=>{const data=await res.json();if(!res.ok)throw Error(data.error||'No se pudo cargar');if(!hub.isConnected)return;content.replaceChildren();let visible=0;const more=el('details',null,'project-later');more.append(el('summary','Ver el resto del recorrido'));for(const week of data.weeks){const ev=week.evidence||{},current=ev.status==='current';if(current)week.plans=Object.fromEntries(plans.map(p=>[p.key,{...week.plans[p.key],...p}]));const d=el('details',null,'project-week-card '+(current?'is-current':''));const sum=el('summary');sum.append(el('span',current?'AHORA':ev.status==='past'?'TU HISTORIA':'PRÓXIMO PASO','hybrid-kicker'),el('strong','Semana del '+dateLabel(week.week)),el('span',week.phase_label||'Plan orientativo','project-week-phase'),el('small',ev.status==='future'?'Propuesta · se revisa con tu actividad':(ev.sessions||0)+' sesiones · '+(ev.active_days||0)+' días activos'));d.append(sum);
    const explanation=ev.status==='future'?(week.basis?.adaptation_reason||'Se ajustará con tus próximos registros.'):'Tu plan guardado, incluidos los cambios que has hecho.';d.append(el('p',explanation));
-   const daysGrid=el('div',null,'hybrid-preview-days');for(const p of Object.values(week.plans)){const day=el('details');const row=el('summary');row.append(el('b',p.day),el('span',p.title),el('small',statuses[p.evidence_status]||'Previsto'));day.append(row);
+   const daysGrid=el('div',null,'hybrid-preview-days');if(current)d.open=true;for(const p of Object.values(week.plans)){const day=el('details',null,'project-session');const row=el('summary');row.append(el('b',p.day),el('span',p.title),el('small',(p.duration||'')+' · '+(statuses[p.evidence_status]||'Previsto')));day.append(row);
     if(p.actual?.length)day.append(el('p','Registrado: '+p.actual.map(a=>labels[a.sport]||a.sport).join(' + '),'project-recorded'));
     if(p.manual)day.append(el('small','Ajustado por ti · se conserva'));
-    day.append(el('p',p.purpose));for(const g of p.groups||[]){day.append(el('h4',g.title));const ul=el('ul');for(const [name,dose]of g.items||[])ul.append(el('li',name+' — '+dose));day.append(ul);}daysGrid.append(day);}d.append(daysGrid);
+    const edit=el('button','Modificar sesión');edit.type='button';edit.onclick=()=>openWorkoutEditor(p,Object.values(week.plans));const bike=el('button','＋ Bici guiada');bike.type='button';bike.onclick=()=>openGuidedBike(p,Object.values(week.plans));const actions=el('div',null,'project-session-actions');actions.append(edit,bike);day.append(actions);day.append(el('p',p.purpose));for(const g of p.groups||[]){day.append(el('h4',g.title));const ul=el('ul');for(const [name,dose]of g.items||[])ul.append(el('li',name+' — '+dose));day.append(ul);}daysGrid.append(day);}d.append(daysGrid);
    if(visible<3||current){content.append(d);visible++;}else more.append(d);
   }if(more.children.length>1)content.append(more);content.append(el('p',data.note,'project-evidence-note'));}).catch(e=>{content.textContent='No hemos podido cargar el recorrido. Vuelve a abrir Mi proyecto con conexión.';});
  }
@@ -54,3 +54,25 @@ function renderHybridHub(ctx){
  };
 }
 if(typeof module!=='undefined')module.exports={trainingAdherence};
+
+function interpretTrainingComment(text){
+ const value=String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ if(/(?<!sin )(?<!no tengo )dolor|molestia/.test(value))return {signal:'pain',label:'Posible dolor o molestia. Si sigue presente, confirma «Dolor o molestia» debajo; no aumentar intensidad.'};
+ if(/agotad|fatiga|agujetas|muy cansad/.test(value))return {signal:'fatigue',label:'He detectado posible fatiga. Confirma «Fatiga o agujetas» para reducir el siguiente esfuerzo.'};
+ if(/pierna|sentadilla|prensa|peso muerto/.test(value))return {signal:'legs',label:'Parece trabajo de pierna. Confírmalo debajo para proteger la siguiente carrera.'};
+ return {signal:'',label:'Descripción guardable como contexto. Usa sensación, esfuerzo y señal para indicar cómo ajustar el plan.'};
+}
+function guidedBikeDraft(plan,minutes){
+ const next=JSON.parse(JSON.stringify(plan));next.groups=next.groups||[];
+ if(next.sports?.includes('Ride'))return next;
+ next.groups.push({title:'Bici fácil · complemento',items:[['Calentamiento','5 min muy suaves'],['Pedaleo',`${minutes-10} min · esfuerzo 2–3/10 · conversación cómoda`],['Vuelta a la calma','5 min suaves'],['Cuándo acortar','Si aumenta la fatiga o aparecen molestias, termina el bloque.']]});
+ next.sports=[...new Set([...(next.sports||[]),'Ride'])];next.title=(next.sports.length===1?'':next.title+' + ')+'bici fácil';next.duration=(plan.sports?.length?(plan.duration||'Bloque previo')+' + ':'')+minutes+' min bici';next.purpose=(plan.purpose||'')+' Bici añadida como complemento suave, sin series. No compenses sesiones perdidas.';return next;
+}
+function openGuidedBike(plan,weekPlans){
+ if(!plan)return;
+ const dialog=document.createElement('dialog');dialog.className='guided-session-dialog';
+ dialog.innerHTML='<h2>Añadir bici con sentido</h2><p>Un complemento suave. Con pierna o carrera el mismo día, empieza por la opción corta y valora cómo te encuentras.</p><div class="guided-choices"><button data-min="15">15 min<small>Soltar piernas · esfuerzo 2/10</small></button><button data-min="20">20 min<small>Complemento fácil · esfuerzo 2–3/10</small></button><button data-min="30">30 min<small>Base suave · solo si llegas recuperado</small></button></div><p>Si tienes dolor, no añadas carga. Revisarás los bloques antes de guardar.</p><button data-cancel>Cancelar</button>';
+ document.body.append(dialog);dialog.querySelector('[data-cancel]').onclick=()=>{dialog.close();dialog.remove()};dialog.addEventListener('cancel',()=>dialog.remove());
+ dialog.querySelectorAll('[data-min]').forEach(b=>b.onclick=()=>{const draft=guidedBikeDraft(plan,Number(b.dataset.min));dialog.close();dialog.remove();openWorkoutEditor(draft,weekPlans)});dialog.showModal();
+}
+if(typeof module!=='undefined')Object.assign(module.exports,{interpretTrainingComment,guidedBikeDraft});

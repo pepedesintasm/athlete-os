@@ -39,7 +39,7 @@ def configure(draft,state,monday,now,decode):
     for a,d,_ in rows:
         key=f"{a.get('date','')}|{a.get('sport','')}|{a.get('distance_km',0)}|{a.get('moving_s',0)}"
         n=notes.get(key,{}) if isinstance(notes,dict) else {}
-        if d>=today-dt.timedelta(days=2) and (n.get('feeling')=='bad' or str(n.get('effort')) in ('8','9','10')):bad=True
+        if d>=today-dt.timedelta(days=2) and (n.get('feeling')=='bad' or n.get('training_signal') in ('fatigue','pain') or str(n.get('effort')) in ('8','9','10')):bad=True
     # Compare complete seven-day windows, never an unfinished calendar week.
     recent_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=7)<=d<today)
     prior_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=28)<=d<today-dt.timedelta(days=7))/3
