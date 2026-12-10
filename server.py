@@ -509,6 +509,7 @@ class Handler(BaseHTTPRequestHandler):
                 monday=now.date()-datetime.timedelta(days=now.weekday())
                 with database() as db:
                     row=db.execute("SELECT state_json FROM app_state WHERE email=?",(email,)).fetchone()
+                    stored=db.execute("SELECT week,plan_json FROM weekly_plans WHERE email=?",(email,)).fetchall()
                 state=json.loads(row[0]) if row else {}
                 from weekly_planner import decode
                 goals=decode(state,'athleteGoalsV1',{})
@@ -521,10 +522,11 @@ class Handler(BaseHTTPRequestHandler):
                 first=min(monday,start-datetime.timedelta(days=start.weekday()))
                 first=max(first,monday-datetime.timedelta(weeks=12))
                 weeks=max(1,min(40,(horizon-first).days//7+1))
-                current_plan=ensure_weekly_plan(email,monday)
-                with database() as db:
-                    stored=db.execute("SELECT week,plan_json FROM weekly_plans WHERE email=?",(email,)).fetchall()
-                saved={r[0]:json.loads(r[1]) for r in stored};saved[monday.isoformat()]=current_plan
+                saved={r[0]:json.loads(r[1]) for r in stored}
+                # The weekly endpoint already maintains the saved plan. A preview must
+                # not repeat its transaction or re-read the large activity state.
+                for key in ('athleteLocalActivitiesV1','athleteActivityNotes','athleteGoalsV1','athleteTrainingOverridesV1'):
+                    if key in state:state[key]=decode(state,key,{} if key!='athleteLocalActivitiesV1' else [])
                 from hybrid_program import project_week
                 previews=[]
                 for i in range(weeks):
