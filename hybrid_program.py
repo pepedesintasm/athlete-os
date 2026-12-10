@@ -40,7 +40,13 @@ def configure(draft,state,monday,now,decode):
         key=f"{a.get('date','')}|{a.get('sport','')}|{a.get('distance_km',0)}|{a.get('moving_s',0)}"
         n=notes.get(key,{}) if isinstance(notes,dict) else {}
         if d>=today-dt.timedelta(days=2) and (n.get('feeling')=='bad' or str(n.get('effort')) in ('8','9','10')):bad=True
-    reduced=draft['mode']=='recovery' or bad or (week_index>0 and week_index%4==3)
+    # Compare complete seven-day windows, never an unfinished calendar week.
+    recent_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=7)<=d<today)
+    prior_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=28)<=d<today-dt.timedelta(days=7))/3
+    last_run=max((d for a,d,m in rows if a.get('sport')=='Run'),default=None)
+    returning=bool(last_run and (today-last_run).days>=10)
+    consistency_drop=prior_run>=30 and recent_run<prior_run*.6
+    reduced=draft['mode']=='recovery' or bad or returning or consistency_drop or (week_index>0 and week_index%4==3)
     if reduced:easy=max(15,easy-5);quality=max(20,quality-5);third=10;bike=max(20,bike-10)
     def b(title,items):return {'title':title,'items':items}
     def s(title,sports,minutes,groups,purpose,**extra):
@@ -105,5 +111,39 @@ def configure(draft,state,monday,now,decode):
     for i,p in enumerate(sessions):
         key=(monday+dt.timedelta(days=i)).isoformat();plans[key]={**p,'key':key,'day':names[i]}
     optional=b('Cuarta fuerza · opcional, torso',[['Cuándo','Solo si recuperas bien y cabe en tu horario; no sacrifiques el descanso'],['Elevaciones laterales','2 × 12–15 · 60 s'],['Curl de bíceps','2 × 10–12 · 60 s'],['Tríceps en polea','2 × 10–14 · 60 s'],['Margen','3 repeticiones en reserva; omitir en descarga o competición']])
-    draft.update(plans=plans,mode='taper' if phase=='race' else 'recovery' if reduced or phase=='recover' else 'build',program_version=1,program_phase=phase,phase_label=LABELS[phase],indoor=indoor,optional_strength=optional if phase in ('base','specific','half') and not reduced else None,program_note='Objetivo de media: <5:00/km; 4:40–4:50/km es aspiracional, no un ritmo demostrado. La fuerza se conserva. Dosis orientativas revisables tras cada actividad.',basis={**draft['basis'],'run_minutes_week':round(weekly),'run_frequency':round(len(runs)/4,1),'dose_reduced':reduced})
+    draft.update(plans=plans,mode='taper' if phase=='race' else 'recovery' if reduced or phase=='recover' else 'build',program_version=1,program_phase=phase,phase_label=LABELS[phase],indoor=indoor,optional_strength=optional if phase in ('base','specific','half') and not reduced else None,program_note='Objetivo de media: <5:00/km; 4:40–4:50/km es aspiracional, no un ritmo demostrado. La fuerza se conserva. Dosis orientativas revisables tras cada actividad.',basis={**draft['basis'],'run_minutes_week':round(weekly),'run_frequency':round(len(runs)/4,1),'dose_reduced':reduced,'recent_run_minutes':round(recent_run),'reference_run_minutes':round(prior_run),'adaptation_reason':'Retomar tras una pausa: carrera fácil y menor dosis.' if returning else 'Menos carrera registrada en los últimos 7 días: consolidar antes de subir.' if consistency_drop else 'Dosis reducida por carga, sensaciones o descarga prevista.' if reduced else 'Mantener la dosis apoyada en tus sesiones recientes; no recuperar sesiones perdidas.'})
     return draft
+
+
+def project_week(plan, state, today, decode):
+    """Reconcile a preview with saved edits and dated evidence, without changing history."""
+    import copy
+    result=copy.deepcopy(plan)
+    overrides=decode(state,'athleteTrainingOverridesV1',{})
+    activities=decode(state,'athleteLocalActivitiesV1',[])
+    rows=[]; seen=set()
+    for a in activities if isinstance(activities,list) else []:
+        if not isinstance(a,dict):continue
+        date=str(a.get('date',''))[:10]
+        try:dt.date.fromisoformat(date)
+        except ValueError:continue
+        uid=str(a.get('strava_id') or a.get('id') or (a.get('date'),a.get('sport'),a.get('moving_s')))
+        if uid in seen or date>today.isoformat():continue
+        seen.add(uid);rows.append(a)
+    counts={};active_days=set();unrecorded=0
+    for key,p in list(result['plans'].items()):
+        if isinstance(overrides,dict) and isinstance(overrides.get(key),dict):
+            p={**p,**copy.deepcopy(overrides[key]),'key':key,'manual':True}
+        actual=[a for a in rows if str(a.get('date',''))[:10]==key]
+        summary=[]
+        for a in actual:
+            sport=a.get('sport','Workout');counts[sport]=counts.get(sport,0)+1;active_days.add(key)
+            summary.append({'sport':sport,'title':a.get('name') or sport})
+        missing=set(p.get('sports',[]))-{a.get('sport') for a in actual}
+        status=('partial' if missing else 'recorded') if actual else 'upcoming' if key>today.isoformat() else 'rest' if not p.get('sports') else 'today' if key==today.isoformat() else 'unrecorded'
+        if status=='unrecorded':unrecorded+=1
+        p.update(actual=summary,evidence_status=status)
+        result['plans'][key]=p
+    first=min(result['plans']);last=max(result['plans'])
+    result['evidence']={'counts':counts,'active_days':len(active_days),'sessions':sum(counts.values()),'unrecorded_days':unrecorded,'status':'past' if last<today.isoformat() else 'future' if first>today.isoformat() else 'current'}
+    return result

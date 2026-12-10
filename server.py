@@ -64,7 +64,7 @@ def ensure_weekly_plan(email, monday):
         from weekly_planner import decode
         goals=decode(state,'athleteGoalsV1',{})
         profile=goals.get('hybrid',{}) if isinstance(goals,dict) else {}
-        fingerprint=hashlib.sha256(json.dumps({'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
+        fingerprint=hashlib.sha256(json.dumps({'revision':2,'activities':state.get('athleteLocalActivitiesV1'),'notes':state.get('athleteActivityNotes'),'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
         today=datetime.datetime.now(MADRID).date()
         if saved and (not fingerprint or saved.get('program_fingerprint')==fingerprint or monday+datetime.timedelta(days=6)<today):return saved
         plan=generate_week(state,monday)
@@ -516,9 +516,23 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError,TypeError,AttributeError): race=monday
                 try: horizon=datetime.date.fromisoformat(goals.get('hybrid',{}).get('half_date') or '')
                 except (ValueError,TypeError,AttributeError): horizon=race+datetime.timedelta(weeks=5)
-                weeks=max(1,min(26,(horizon-monday).days//7+1))
-                previews=[generate_week(state,monday+datetime.timedelta(weeks=i),now) for i in range(weeks)]
-                self.send_json(200,{"weeks":previews,"preview":True,"note":"Semanas futuras orientativas con tu historial actual. Se recalculan al llegar cada semana; no presuponen entrenamientos completados."});return
+                try: start=datetime.date.fromisoformat(goals.get('hybrid',{}).get('start') or '')
+                except (ValueError,TypeError,AttributeError): start=monday
+                first=min(monday,start-datetime.timedelta(days=start.weekday()))
+                first=max(first,monday-datetime.timedelta(weeks=12))
+                weeks=max(1,min(40,(horizon-first).days//7+1))
+                current_plan=ensure_weekly_plan(email,monday)
+                with database() as db:
+                    stored=db.execute("SELECT week,plan_json FROM weekly_plans WHERE email=?",(email,)).fetchall()
+                saved={r[0]:json.loads(r[1]) for r in stored};saved[monday.isoformat()]=current_plan
+                from hybrid_program import project_week
+                previews=[]
+                for i in range(weeks):
+                    week=first+datetime.timedelta(weeks=i)
+                    base=saved.get(week.isoformat()) if week<=monday else None
+                    base=base or generate_week(state,week,now)
+                    previews.append(project_week(base,state,now.date(),decode))
+                self.send_json(200,{"weeks":previews,"preview":True,"note":"Tu semana actual conserva tus cambios. Las siguientes parten de actividad real y sensaciones registradas; son orientativas. Sin registro no equivale a entrenamiento incumplido: puede faltar sincronizar."});return
             if url.path == "/api/training/week":
                 now=datetime.datetime.now(MADRID)
                 current=now.date()-datetime.timedelta(days=now.weekday())
