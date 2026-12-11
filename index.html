@@ -849,6 +849,7 @@ function compactTrainingSession(plan){
  return copy;
 }
 
+/* Daily adaptation */
 function adaptTrainingWeek(plans, activities, notes, todayKey, manualKeys=[]){
  const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  const day=k=>Date.parse(String(k).slice(0,10)+'T12:00:00Z')/86400000;
@@ -859,7 +860,10 @@ function adaptTrainingWeek(plans, activities, notes, todayKey, manualKeys=[]){
  const total=rs=>rs.reduce((n,r)=>n+r.load,0),weeklyBase=total(baseline)/4;
  const baselineDays=new Set(baseline.map(r=>r.d)).size;
  const ratio=weeklyBase&&baselineDays>=6?total(last7)/weeklyBase:null;
- const recent=rows.filter(r=>r.d>=today-2),bad=recent.some(r=>r.n.feeling==='bad'||['fatigue','pain'].includes(r.n.training_signal)),hard=recent.some(r=>r.rpe>=8),leg=recent.some(r=>r.n.training_signal==='legs'||(r.a.sport==='Weight Training'&&/pierna|prensa|sentadilla|peso muerto|leg/.test(r.text)));
+ const context=Object.entries(notes||{}).filter(([k,n])=>(k.startsWith('strength:')||k.startsWith('plan:'))&&n&&day(n.date)>=today-2&&day(n.date)<=today);
+ const contextBad=context.some(([k,n])=>['fatigue','pain'].includes(n.training_signal));
+ const contextLeg=context.some(([k,n])=>k.startsWith('strength:')&&/pierna/i.test(n.muscle));
+ const recent=rows.filter(r=>r.d>=today-2),bad=contextBad||recent.some(r=>r.n.feeling==='bad'||['fatigue','pain'].includes(r.n.training_signal)),hard=recent.some(r=>r.rpe>=8),leg=contextLeg||recent.some(r=>r.n.training_signal==='legs'||(r.a.sport==='Weight Training'&&/pierna|prensa|sentadilla|peso muerto|leg/.test(r.text)));
  const elevated=ratio!==null&&ratio>1.25,reduce=bad||hard||elevated;
  const reasons=[];if(bad)reasons.push('Has marcado malas sensaciones en una sesión de las últimas 48–72 h.');if(hard)reasons.push('Has registrado un esfuerzo de 8/10 o más en los últimos dos días.');if(leg)reasons.push('Hay trabajo de pierna reciente: protegemos la siguiente sesión de carrera.');if(elevated)reasons.push('La carga estimada de 7 días supera tu media de las cuatro semanas anteriores.');
  const kind=g=>{const t=norm(g.title);return /bici|cicl|fondo/.test(t)?'Ride':/rodaje|serie|tempo|carrera|trote|interval/.test(t)?'Run':/pecho|pierna|espalda|fuerza|triceps|biceps|hombro|torso/.test(t)?'Weight Training':null};
@@ -870,6 +874,8 @@ function adaptTrainingWeek(plans, activities, notes, todayKey, manualKeys=[]){
  const result=plans.map(p=>{
   const copy={...p,groups:JSON.parse(JSON.stringify(p.groups?.length?p.groups:p.exercises?.length?[{title:p.title,items:p.exercises}]:[]))};
   if(p.key<todayKey)return copy;
+  const review=notes['plan:'+p.key];
+  if(review?.reviewed&&['followed','skipped'].includes(review.outcome))return {...copy,title:review.outcome==='skipped'?'No realizado · sin compensar':'Sesión revisada',sports:[],groups:[],segments:[],duration:'Sin carga pendiente',purpose:'Tu revisión queda guardada. Las actividades importadas se conservan.'};
   const actual=week.filter(r=>r.d===day(p.key));
   if(manualKeys.includes(p.key)){if(reduce||leg)changes.push({day:p.day,text:'Tu ajuste manual se conserva. Revisa la intensidad con las señales de carga actuales.'});return {...copy,adaptation:'Personalizado por ti · no se modifica automáticamente'};}
   const removed=[];let modified=false;
@@ -885,7 +891,7 @@ function adaptTrainingWeek(plans, activities, notes, todayKey, manualKeys=[]){
    if(near&&reduce&&kind(g)==='Weight Training'){modified=true;changes.push({day:p.day,text:'Fuerza con menos series y mayor margen de esfuerzo.'});return {...g,items:g.items.map(([name,dose])=>[name,String(dose).replace(/\b[3-6]\s*×/g,'2 ×')+' · deja 3 repeticiones en reserva'])};}
    return g;
   });
-  if(modified){copy.exercises=[];copy.title=copy.groups.map(g=>g.title).join(' + ')||(actual.length?'Sesión registrada · resto libre':'Recuperación');copy.sports=[...new Set(copy.groups.map(kind).filter(Boolean))];copy.type=copy.sports.includes('Weight Training')?'strength':copy.sports.includes('Run')?'run':copy.sports.includes('Ride')?'ride':'rest';copy.duration=copy.groups.length?'Ver tiempos por bloque':'Sin más carga prevista';copy.purpose=copy.groups.length?'Plan pendiente ajustado a lo que has hecho y a tus sensaciones. Sigue los bloques actualizados.':'Lo realizado ya cuenta. No necesitas repetir la sesión prevista.';copy.adaptation='Ajustado con tu actividad real';}
+  if(modified){copy.segments=[];copy.exercises=[];copy.title=copy.groups.map(g=>g.title).join(' + ')||(actual.length?'Sesión registrada · resto libre':'Recuperación');copy.sports=[...new Set(copy.groups.map(kind).filter(Boolean))];copy.type=copy.sports.includes('Weight Training')?'strength':copy.sports.includes('Run')?'run':copy.sports.includes('Ride')?'ride':'rest';copy.duration=copy.groups.length?'Ver tiempos por bloque':'Sin más carga prevista';copy.purpose=copy.groups.length?'Plan pendiente ajustado a lo que has hecho y a tus sensaciones. Sigue los bloques actualizados.':'Lo realizado ya cuenta. No necesitas repetir la sesión prevista.';copy.adaptation='Ajustado con tu actividad real';}
   return copy;
  });
  const missed=plans.filter(p=>p.key<todayKey&&p.sports?.length&&!week.some(r=>r.d===day(p.key))).length;
@@ -894,7 +900,8 @@ function adaptTrainingWeek(plans, activities, notes, todayKey, manualKeys=[]){
  return {plans:result,changes,reasons,state:reduce?'Asimilar':leg?'Proteger piernas':'Seguir construyendo',tone:reduce?'recovery':'steady',sessions:week.length,minutes:Math.round(week.reduce((n,r)=>n+r.minutes,0)),activeDays:new Set(week.map(r=>r.d)).size,loadChange:ratio===null?null:Math.round((ratio-1)*100),notesCount,done:{Run:week.filter(r=>r.a.sport==='Run').length,Ride:week.filter(r=>r.a.sport==='Ride').length,'Weight Training':week.filter(r=>r.a.sport==='Weight Training').length}};
 }
 
-if(typeof module!=='undefined')module.exports={adaptTrainingWeek};function workoutBlockGuide(title){
+if(typeof module!=='undefined')module.exports={adaptTrainingWeek};
+function workoutBlockGuide(title){
  const t=String(title).toLowerCase();
  if(/pierna|pecho|espalda|fuerza|tríceps|bíceps|hombro/.test(t))return ['PREPARA · EJECUTA · PROGRESA','Haz 5–8 min de movilidad y 2 series de aproximación del primer ejercicio. Las series indicadas son de trabajo. Elige una carga que deje 2 repeticiones en reserva; respeta el descanso. Sube el peso mínimo cuando completes todas las series con buena técnica.'];
  if(/serie|interval/.test(t))return ['CALIDAD CONTROLADA','Respeta calentamiento y vuelta a la calma del bloque. En cada repetición busca un esfuerzo 7–8/10, sin esprintar. Recupera trotando suave el tiempo indicado. La última repetición debería parecerse a la primera; si pierdes técnica, termina el bloque.'];
@@ -927,7 +934,9 @@ function openWorkoutEditor(plan, weekPlans){
  if(busy)return;if(!rest&&!form.reportValidity())return;
  capture();const destination=rest?plan.key:form.elements.destination.value;
  const selected=[...form.querySelectorAll('[name="sport"]:checked')].map(x=>x.value);
+ const originalGroups=JSON.stringify(plan.groups||[]);
  const next=rest?{...plan,title:'Descanso',duration:'Sin sesión prevista',sports:[],type:'rest',groups:[],exercises:[],purpose:'Día libre. Retoma el plan cuando estés preparado.',tags:[]}:{...draft,title:form.elements.title.value.trim(),duration:form.elements.duration.value.trim(),purpose:form.elements.purpose.value.trim(),sports:selected,type:selected.includes('Weight Training')?'strength':selected.includes('Run')?'run':selected.includes('Ride')?'ride':'rest',exercises:[],tags:[]};
+ if(rest||JSON.stringify(next.groups)!==originalGroups)next.segments=[];
  try{
  const overrides=JSON.parse(localStorage.getItem('athleteTrainingOverridesV1')||'{}');const history=JSON.parse(localStorage.getItem('athleteTrainingChatV1')||'[]');
  history.push({role:'assistant',text:'Ajuste desde el editor de '+plan.day,beforePlan:JSON.parse(JSON.stringify(overrides))});
@@ -1263,6 +1272,7 @@ function renderTrainingDashboard(){
   chatForm.onsubmit=e=>{e.preventDefault();if(coachBusy)return;const val=chatInput.value;chatInput.value="";chatInput.style.height="";sendMessage(val)};
   chatInput.onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();chatForm.requestSubmit()}};
   document.querySelectorAll("[data-edit-day]").forEach(button=>button.onclick=()=>openWorkoutEditor(weekPlans.find(p=>p.key===button.dataset.editDay),weekPlans));
+  renderEnduranceStudio(host,weekPlans,DATA.activities||[],todayKey);
   document.querySelectorAll("[data-adjust-day]").forEach(button=>button.onclick=()=>{setTrainingView("coach");chatInput.value=`Quiero cambiar el ${button.dataset.adjustDay.toLowerCase()}: `;chatInput.focus();});
   chatInput.oninput=()=>{chatInput.style.height="auto";chatInput.style.height=Math.min(chatInput.scrollHeight,150)+"px"};
   document.querySelectorAll("[data-training-prompt]").forEach(btn=>btn.onclick=()=>sendMessage(btn.dataset.trainingPrompt));

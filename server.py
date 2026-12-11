@@ -64,7 +64,7 @@ def ensure_weekly_plan(email, monday):
         from weekly_planner import decode
         goals=decode(state,'athleteGoalsV1',{})
         profile=goals.get('hybrid',{}) if isinstance(goals,dict) else {}
-        fingerprint=hashlib.sha256(json.dumps({'revision':2,'activities':state.get('athleteLocalActivitiesV1'),'notes':state.get('athleteActivityNotes'),'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
+        fingerprint=hashlib.sha256(json.dumps({'revision':3,'activities':state.get('athleteLocalActivitiesV1'),'notes':state.get('athleteActivityNotes'),'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
         today=datetime.datetime.now(MADRID).date()
         if saved and (not fingerprint or saved.get('program_fingerprint')==fingerprint or monday+datetime.timedelta(days=6)<today):return saved
         plan=generate_week(state,monday)
