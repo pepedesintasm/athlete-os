@@ -265,3 +265,6 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 @media(max-width:600px){.endurance-week-nav{gap:4px}.endurance-week-nav button{padding:12px 2px;border-radius:12px}.endurance-week-nav span{font-size:11px}.endurance-focus header{display:block}.endurance-focus header>strong{font-size:20px}.endurance-review-prompt{display:grid}.endurance-chart figcaption{font-size:10px}.endurance-actions{display:grid;grid-template-columns:1fr 1fr}.endurance-actions button{padding:10px 8px;font-size:13px}.endurance-dialog{padding:18px}.endurance-steps>div{flex-basis:108px}}
 
 #training #training-plan-footer,#training #training-mission-strip{display:none}
+#training #training-week-grid.endurance-studio{display:block!important;grid-template-columns:none!important;width:100%;min-width:0}
+#training #training-week-grid.endurance-studio>.endurance-focus{width:100%;box-sizing:border-box}
+#training #training-week-grid.endurance-studio>.endurance-week-nav{width:100%;box-sizing:border-box}
