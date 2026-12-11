@@ -66,8 +66,12 @@ def ensure_weekly_plan(email, monday):
         profile=goals.get('hybrid',{}) if isinstance(goals,dict) else {}
         fingerprint=hashlib.sha256(json.dumps({'revision':3,'activities':state.get('athleteLocalActivitiesV1'),'notes':state.get('athleteActivityNotes'),'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
         today=datetime.datetime.now(MADRID).date()
+        if saved and not saved.get('initial_plans'):
+            saved['initial_plans']=saved.get('previous_version',saved)['plans']
+            db.execute("UPDATE weekly_plans SET plan_json=? WHERE email=? AND week=?",(json.dumps(saved),email,monday.isoformat()))
         if saved and (not fingerprint or saved.get('program_fingerprint')==fingerprint or monday+datetime.timedelta(days=6)<today):return saved
         plan=generate_week(state,monday)
+        plan['initial_plans']=saved['initial_plans'] if saved else json.loads(json.dumps(plan['plans']))
         if fingerprint:
             plan['program_fingerprint']=fingerprint
             if saved:
@@ -534,7 +538,7 @@ class Handler(BaseHTTPRequestHandler):
                     base=saved.get(week.isoformat()) if week<=monday else None
                     base=base or generate_week(state,week,now)
                     previews.append(project_week(base,state,now.date(),decode))
-                self.send_json(200,{"weeks":previews,"preview":True,"note":"Tu semana actual conserva tus cambios. Las siguientes parten de actividad real y sensaciones registradas; son orientativas. Sin registro no equivale a entrenamiento incumplido: puede faltar sincronizar."});return
+                self.send_json(200,{"weeks":previews,"preview":True,"note":"Plan de referencia durante la semana; al cerrarla se muestran los ajustes guardados. Las semanas futuras son propuestas según tu actividad y sensaciones."});return
             if url.path == "/api/training/week":
                 now=datetime.datetime.now(MADRID)
                 current=now.date()-datetime.timedelta(days=now.weekday())

@@ -861,7 +861,7 @@ function adaptTrainingWeek(plans, activities, notes, todayKey, manualKeys=[]){
  const total=rs=>rs.reduce((n,r)=>n+r.load,0),weeklyBase=total(baseline)/4;
  const baselineDays=new Set(baseline.map(r=>r.d)).size;
  const ratio=weeklyBase&&baselineDays>=6?total(last7)/weeklyBase:null;
- const context=Object.entries(notes||{}).filter(([k,n])=>(k.startsWith('strength:')||k.startsWith('plan:'))&&n&&day(n.date)>=today-2&&day(n.date)<=today);
+ const context=Object.entries(notes||{}).filter(([k,n])=>(k.startsWith('strength:')||k.startsWith('plan:'))&&n&&n.state!=='cancelled'&&day(n.date)>=today-2&&day(n.date)<=today);
  const contextBad=context.some(([k,n])=>['fatigue','pain'].includes(n.training_signal));
  const contextLeg=context.some(([k,n])=>k.startsWith('strength:')&&/pierna/i.test(n.muscle));
  const recent=rows.filter(r=>r.d>=today-2),bad=contextBad||recent.some(r=>r.n.feeling==='bad'||['fatigue','pain'].includes(r.n.training_signal)),hard=recent.some(r=>r.rpe>=8),leg=contextLeg||recent.some(r=>r.n.training_signal==='legs'||(r.a.sport==='Weight Training'&&/pierna|prensa|sentadilla|peso muerto|leg/.test(r.text)));
@@ -876,19 +876,19 @@ function adaptTrainingWeek(plans, activities, notes, todayKey, manualKeys=[]){
   const copy={...p,groups:JSON.parse(JSON.stringify(p.groups?.length?p.groups:p.exercises?.length?[{title:p.title,items:p.exercises}]:[]))};
   if(p.key<todayKey)return copy;
   const review=notes['plan:'+p.key];
-  if(review?.reviewed&&['followed','skipped'].includes(review.outcome))return {...copy,title:review.outcome==='skipped'?'No realizado · sin compensar':'Sesión revisada',sports:[],groups:[],segments:[],duration:'Sin carga pendiente',purpose:'Tu revisión queda guardada. Las actividades importadas se conservan.'};
+  if(review?.reviewed&&['followed','skipped'].includes(review.outcome))return {...copy,completedPrescription:JSON.parse(JSON.stringify(copy)),completion:review.outcome,title:review.outcome==='skipped'?'No realizado · sin compensar':'Sesión revisada',sports:[],groups:[],segments:[],duration:'Sin carga pendiente',purpose:'Tu revisión queda guardada. Las actividades importadas se conservan.'};
   const actual=week.filter(r=>r.d===day(p.key));
   if(manualKeys.includes(p.key)){if(reduce||leg)changes.push({day:p.day,text:'Tu ajuste manual se conserva. Revisa la intensidad con las señales de carga actuales.'});return {...copy,adaptation:'Personalizado por ti · no se modifica automáticamente'};}
-  const removed=[];let modified=false;
+  const originalPrescription=JSON.parse(JSON.stringify(copy));const removed=[];let modified=false;
   copy.groups=copy.groups.filter(g=>{const sport=kind(g),match=actual.some(r=>r.a.sport===sport&&(sport!=='Weight Training'||(muscle(norm(g.title))&&muscle(norm(g.title))===muscle(r.text))));if(match){removed.push(g.title);modified=true;}return !match;});
-  if(removed.length)changes.push({day:p.day,text:'Ya registrado: '+removed.join(' + ')+'. Quitado de lo pendiente.'});
+  if(removed.length){copy.completedPrescription=originalPrescription;copy.completion='recorded';}if(removed.length)changes.push({day:p.day,text:'Ya registrado: '+removed.join(' + ')+'. Quitado de lo pendiente.'});
   const near=day(p.key)<=today+1;
   copy.groups=copy.groups.map(g=>{
    if(kind(g)==='Run'&&quality(g.title)){
-    if((near&&(reduce||leg))||qualityCount>=2){modified=true;changes.push({day:p.day,text:'Calidad sustituida por rodaje fácil para no acumular intensidad.'});return {title:'Rodaje fácil · adaptación',items:[['Entrada en calor','5 min muy suaves'],['Rodaje','15–20 min · conversación completa · esfuerzo 3/10'],['Vuelta a la calma','5 min suaves']]};}
+    if((near&&(reduce||leg))||qualityCount>=2){modified=true;changes.push({day:p.day,text:'Calidad sustituida por rodaje fácil para no acumular intensidad.'});return {title:'Rodaje fácil · adaptación',items:[['Entrada en calor','5 min · esfuerzo 2/10'],['Rodaje','15 min · esfuerzo 3/10'],['Vuelta a la calma','5 min · esfuerzo 2/10']]};}
     qualityCount++;
    }
-   if(near&&reduce&&kind(g)==='Ride'){modified=true;changes.push({day:p.day,text:'Bici reducida a recuperación suave.'});return {title:'Bici suave · adaptación',items:[['Duración total','20–30 min, incluidos 5 min suaves al principio y al final'],['Esfuerzo','2–3/10 · sin intervalos ni subidas exigentes']]};}
+   if(near&&reduce&&kind(g)==='Ride'){modified=true;changes.push({day:p.day,text:'Bici reducida a recuperación suave.'});return {title:'Bici suave · adaptación',items:[['Calentar','5 min · esfuerzo 2/10'],['Pedalear','15 min · esfuerzo 3/10'],['Soltar','5 min · esfuerzo 2/10']]};}
    if(near&&reduce&&kind(g)==='Weight Training'){modified=true;changes.push({day:p.day,text:'Fuerza con menos series y mayor margen de esfuerzo.'});return {...g,items:g.items.map(([name,dose])=>[name,String(dose).replace(/\b[3-6]\s*×/g,'2 ×')+' · deja 3 repeticiones en reserva'])};}
    return g;
   });
