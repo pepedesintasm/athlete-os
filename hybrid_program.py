@@ -51,7 +51,9 @@ def configure(draft,state,monday,now,decode):
     last_run=max((d for a,d,m in rows if a.get('sport')=='Run'),default=None)
     returning=bool(last_run and (today-last_run).days>=10)
     consistency_drop=prior_run>=30 and recent_run<prior_run*.6
-    reduced=draft['mode']=='recovery' or bad or returning or consistency_drop or (week_index>0 and week_index%4==3)
+    near_term=monday<=today+dt.timedelta(days=3)
+    deload=week_index>0 and week_index%4==3
+    reduced=returning or (near_term and (draft['mode']=='recovery' or bad or consistency_drop)) or deload
     if reduced:easy=max(15,easy-5);quality=max(20,quality-5);third=10;bike=max(20,bike-10)
     def b(title,items):return {'title':title,'items':items}
     def s(title,sports,minutes,groups,purpose,**extra):
@@ -101,23 +103,71 @@ def configure(draft,state,monday,now,decode):
         return s(title,[sport],minutes,[b(title,[[x['label'],f"{x['minutes']:g} min · esfuerzo {x['effort']}/10"] for x in segments])],purpose,segments=segments)
     def easy_session(minutes=30):
         return endurance('Rodaje fácil','Run',[segment('Calentar',5,2),segment('Rodaje',max(10,minutes-10),3),segment('Soltar',5,2)],'Conversación cómoda. El ritmo se adapta a tus sensaciones; no al objetivo de competición.')
-    if phase in ('base','specific'):
-        warm=[segment('Calentar',10,2)]
-        intervals=[]
-        for rep in range(reps):
-            intervals.append(segment(f'Serie {rep+1}',2,7))
-            if rep<reps-1:intervals.append(segment('Recuperar',2,2))
-        interval_session=endurance('Series controladas','Run',warm+intervals+[segment('Soltar',6,2)],'Repeticiones controladas, sin sprintar. Si las piernas siguen cargadas, cambia a fácil.')
-        third_session=easy_session(max(20,min(35,third+10)))
-        if phase=='specific' and not reduced and len(runs)>=10:
-            third_session=endurance('Umbral controlado','Run',[segment('Calentar',10,2),segment('Tempo',6,6),segment('Recuperar',3,2),segment('Tempo',6,6),segment('Soltar',6,2)],'Esfuerzo firme y sostenible; no es un test máximo. La fatiga puede convertirlo en rodaje fácil.')
-        short_ride=endurance(ride_title,'Ride',[segment('Calentar',5,2),segment('Base',20 if not reduced else 10,3),segment('Soltar',5,2)],'Pedaleo estable. En gimnasio usa tiempo y esfuerzo, no kilómetros equivalentes.')
-        long_ride=endurance(ride_title+' · resistencia','Ride',[segment('Calentar',5,2),segment('Base',max(10,bike-10),3),segment('Soltar',5,2)],'Duración apoyada en tus salidas recientes; termina con margen.')
-        sessions=[easy_session(max(25,easy)),short_ride,easy_session(25) if reduced else interval_session,rest(),third_session,rest(),long_ride]
-        if phase=='specific' and not reduced and week_index%2==0:
-            brick=easy_session(max(15,third))
-            sessions[4]=s('Transición bici → carrera',['Ride','Run'],30+sum(x['minutes'] for x in brick['segments']),[b(ride_title,short_ride['groups'][0]['items']),b('Carrera tras la bici',brick['groups'][0]['items'])],'Cambio de disciplina suave; sin buscar ritmo máximo.',segments=short_ride['segments']+brick['segments'])
-            sessions[1]=rest()
+    if phase in ('base','specific','taper','race'):
+        # A provisional progression, not invented future fitness. All doses remain
+        # anchored to recorded sessions and are recalculated when the week arrives.
+        readiness=len(runs)>=6 and not returning
+        cycle=week_index%4
+        step=min(2,cycle)
+        run_cap=min(45,max(25,round(median)+8))
+        easy_minutes=min(35,max(20,round(median/5)*5))
+        long_anchor=statistics.mean(sorted(rides)[-2:]) if rides else 30
+        long_minutes=min(100,max(30,round(long_anchor/5)*5)+5*step)
+        if indoor:long_minutes=min(75,long_minutes)
+        def intervals(title,sport,count,work,recovery,effort,warm=10,cool=7):
+            seg=[segment('Calentar',warm,2)]
+            for i in range(count):
+                seg.append(segment(f'Bloque {i+1}',work,effort))
+                if i<count-1:seg.append(segment('Recuperar',recovery,2))
+            seg.append(segment('Soltar',cool,2))
+            return endurance(title,sport,seg,'Mantén todas las repeticiones regulares. El esfuerzo es orientativo, no un umbral medido. Acorta si no sostienes técnica o recuperación.')
+        def base_ride(minutes):
+            return endurance(ride_title+' · resistencia','Ride',[segment('Calentar',5,2),segment('Resistencia cómoda',max(10,minutes-10),3),segment('Soltar',5,2)],'Base aeróbica a ritmo de conversación. Tiempo orientativo apoyado en tus salidas registradas; no persigas velocidad media.')
+        # One run-quality session per week, alternating the stimulus. Friday is
+        # available after work; bike quality is separated from Wednesday by 48h.
+        tempo=week_index%2==1
+        count,work,recovery=(2,6+step,3) if tempo else (4,2 if phase=='base' else 3,2)
+        while 10+count*work+(count-1)*recovery+7>run_cap and count>2:count-=1
+        run_quality=intervals(('Tempo / umbral controlado' if tempo else 'Series aeróbicas')+f' · {count} × {work} min','Run',count,work,recovery,6 if tempo else 7)
+        bike_count,bike_work=(3,4+step) if phase=='base' else (3,6+step)
+        bike_quality=intervals(f'Bici · {bike_count} × {bike_work} min sostenidos','Ride',bike_count,bike_work,3,6,warm=8,cool=6)
+        if len(rides)<3:bike_quality=base_ride(25+5*step)
+        third_run=easy_session(20 if len(runs)<10 else 25)
+        easy_run=easy_session(easy_minutes)
+        long_ride=base_ride(long_minutes)
+        focus=('Sostener el ritmo' if tempo else 'Mejorar la economía de carrera')+' · bici por bloques'
+        if reduced or not readiness:
+            run_quality=easy_session(max(20,easy_minutes-5))
+            bike_quality=base_ride(20 if reduced else 30)
+            long_ride=base_ride(max(25,round(long_minutes*.75)))
+            easy_run=easy_session(max(20,easy_minutes-5))
+            third_run=easy_session(20)
+            focus='Descarga y asimilación' if deload else 'Recuperar sensaciones' if reduced else 'Consolidar frecuencia antes de la calidad'
+        # Two sport sessions share Friday. The short third run is not another
+        # hard workout; it becomes a specific transition closer to the duathlon.
+        transition=phase=='specific' and readiness and not reduced
+        friday_segments=[{**x,'label':'Bici · '+x['label'],'sport':'Ride'} for x in bike_quality['segments']]+[{**x,'label':'Carrera · '+x['label'],'sport':'Run'} for x in third_run['segments']]
+        friday=s('Transición bici → carrera' if transition else 'Bici por bloques + rodaje fácil',['Ride','Run'],sum(x['minutes'] for x in friday_segments),[b(ride_title,bike_quality['groups'][0]['items']),b('Carrera tras la bici' if transition else 'Rodaje fácil',third_run['groups'][0]['items'])],('Practica el cambio de calzado y empieza a correr muy suave. No es una simulación máxima.' if transition else 'Puedes separar los dos bloques en el día. El rodaje es fácil; no añadas otro tempo.'),segments=friday_segments)
+        if phase=='taper':
+            easy_run=easy_session(25)
+            run_quality=intervals('Afinar · 3 × 2 min','Run',3,2,2,6,warm=8,cool=6)
+            bike_quality=intervals('Bici · recordar ritmo','Ride',3,2,2,6,warm=8,cool=6)
+            third_run=easy_session(20);long_ride=base_ride(min(40,long_minutes))
+            friday=s('Bici corta + rodaje fácil',['Ride','Run'],44,[b(ride_title,bike_quality['groups'][0]['items']),b('Rodaje fácil',third_run['groups'][0]['items'])],'Menos volumen; conserva sensaciones y evita fuerza de pierna exigente.',segments=bike_quality['segments']+third_run['segments'])
+            focus='Llegar fresco · menos volumen, toques de ritmo'
+        sessions=[easy_run,rest(),run_quality,rest(),friday,rest(),long_ride]
+        if phase=='race':
+            sessions=[easy_session(20),base_ride(20),intervals('Activación · 3 × 1 min','Run',3,1,2,6,warm=8,cool=5),rest(),base_ride(15),rest(),rest()]
+            sessions[race.weekday()]=s('Duatlón Sprint · 5 / 20 / 2,5',['Run','Ride'],'Competición',[b('Carrera · 5 km',[['Salida','Controla el primer kilómetro']]),b('Bici · 20 km',[['Esfuerzo','Sostenible; evita salir por encima de tus posibilidades']]),b('Carrera · 2,5 km',[['Salida de T2','Empieza controlado y aumenta si responden las piernas']])],'Confirma horarios y circuito. No añadimos una predicción de ritmo sin una prueba reciente validada.')
+            focus='Semana de carrera · frescura y confianza'
+        # Recovery overrides also apply in taper; pain/fatigue are not waived.
+        if near_term and bad and phase in ('taper','race'):
+            for i,x in enumerate(sessions):
+                if isinstance(x.get('planned_minutes'),(int,float)) and x.get('sports'):
+                    sessions[i]=easy_session(20) if x['sports']==['Run'] else base_ride(20)
+            focus='Revisar recuperación antes de la competición'
+        draft['week_focus']=focus
+        draft['progression_conditional']=monday>today
     for session in sessions:
         if phase not in ('base','specific') and 'Weight Training' in session.get('sports',[]):
             session['sports']=[x for x in session['sports'] if x!='Weight Training']
@@ -147,7 +197,7 @@ def configure(draft,state,monday,now,decode):
     for i,p in enumerate(sessions):
         key=(monday+dt.timedelta(days=i)).isoformat();plans[key]={**p,'key':key,'day':names[i]}
     optional=b('Cuarta fuerza · opcional, torso',[['Cuándo','Solo si recuperas bien y cabe en tu horario; no sacrifiques el descanso'],['Elevaciones laterales','2 × 12–15 · 60 s'],['Curl de bíceps','2 × 10–12 · 60 s'],['Tríceps en polea','2 × 10–14 · 60 s'],['Margen','3 repeticiones en reserva; omitir en descarga o competición']])
-    draft.update(plans=plans,mode='taper' if phase=='race' else 'recovery' if reduced or phase=='recover' else 'build',program_version=2,program_phase=phase,phase_label=LABELS[phase],indoor=indoor,optional_strength=None,program_note='Objetivo de media: <5:00/km; 4:40–4:50/km es aspiracional, no un ritmo demostrado. La fuerza la añades tú; su carga cuenta para adaptar carrera y bici. Dosis revisables tras cada actividad.',basis={**draft['basis'],'run_minutes_week':round(weekly),'run_frequency':round(len(runs)/4,1),'dose_reduced':reduced,'recent_run_minutes':round(recent_run),'reference_run_minutes':round(prior_run),'adaptation_reason':'Retomar tras una pausa: carrera fácil y menor dosis.' if returning else 'Menos carrera registrada en los últimos 7 días: consolidar antes de subir.' if consistency_drop else 'Dosis reducida por carga, sensaciones o descarga prevista.' if reduced else 'Mantener la dosis apoyada en tus sesiones recientes; no recuperar sesiones perdidas.'})
+    draft.update(plans=plans,mode='taper' if phase=='race' else 'recovery' if reduced or phase=='recover' else 'build',program_version=3,program_phase=phase,phase_label=LABELS[phase],indoor=indoor,optional_strength=None,program_note='Objetivo de media: <5:00/km; 4:40–4:50/km es aspiracional, no un ritmo demostrado. La fuerza la añades tú; su carga cuenta para adaptar carrera y bici. Dosis revisables tras cada actividad.',basis={**draft['basis'],'run_minutes_week':round(weekly),'run_frequency':round(len(runs)/4,1),'dose_reduced':reduced,'recent_run_minutes':round(recent_run),'reference_run_minutes':round(prior_run),'adaptation_reason':('Propuesta condicionada a completar las semanas previas y recuperar bien. ' if monday>today else '')+('Retomar tras una pausa: carrera fácil y menor dosis.' if returning else 'Menos carrera registrada en los últimos 7 días: consolidar antes de subir.' if consistency_drop and near_term else 'Dosis reducida por carga, sensaciones o descarga prevista.' if reduced else 'Mantener la dosis apoyada en tus sesiones recientes; no recuperar sesiones perdidas.')})
     return draft
 
 

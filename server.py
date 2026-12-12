@@ -64,14 +64,14 @@ def ensure_weekly_plan(email, monday):
         from weekly_planner import decode
         goals=decode(state,'athleteGoalsV1',{})
         profile=goals.get('hybrid',{}) if isinstance(goals,dict) else {}
-        fingerprint=hashlib.sha256(json.dumps({'revision':3,'activities':state.get('athleteLocalActivitiesV1'),'notes':state.get('athleteActivityNotes'),'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
+        fingerprint=hashlib.sha256(json.dumps({'revision':4,'activities':state.get('athleteLocalActivitiesV1'),'notes':state.get('athleteActivityNotes'),'profile':profile,'weekend':state.get('athleteTrainingLongRideDayV1'),'date':goals.get('date') if isinstance(goals,dict) else None},sort_keys=True).encode()).hexdigest() if profile.get('enabled') else None
         today=datetime.datetime.now(MADRID).date()
         if saved and not saved.get('initial_plans'):
             saved['initial_plans']=saved.get('previous_version',saved)['plans']
             db.execute("UPDATE weekly_plans SET plan_json=? WHERE email=? AND week=?",(json.dumps(saved),email,monday.isoformat()))
         if saved and (not fingerprint or saved.get('program_fingerprint')==fingerprint or monday+datetime.timedelta(days=6)<today):return saved
         plan=generate_week(state,monday)
-        plan['initial_plans']=saved['initial_plans'] if saved else json.loads(json.dumps(plan['plans']))
+        plan['initial_plans']=saved['initial_plans'] if saved and monday<=today else json.loads(json.dumps(plan['plans']))
         if fingerprint:
             plan['program_fingerprint']=fingerprint
             if saved:
