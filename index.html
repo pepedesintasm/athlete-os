@@ -935,9 +935,10 @@ function openWorkoutEditor(plan, weekPlans){
  if(busy)return;if(!rest&&!form.reportValidity())return;
  capture();const destination=rest?plan.key:form.elements.destination.value;
  const selected=[...form.querySelectorAll('[name="sport"]:checked')].map(x=>x.value);
- const originalGroups=JSON.stringify(plan.groups||[]);
+
  const next=rest?{...plan,title:'Descanso',duration:'Sin sesión prevista',sports:[],type:'rest',groups:[],exercises:[],purpose:'Día libre. Retoma el plan cuando estés preparado.',tags:[]}:{...draft,title:form.elements.title.value.trim(),duration:form.elements.duration.value.trim(),purpose:form.elements.purpose.value.trim(),sports:selected,type:selected.includes('Weight Training')?'strength':selected.includes('Run')?'run':selected.includes('Ride')?'ride':'rest',exercises:[],tags:[]};
- if(rest||JSON.stringify(next.groups)!==originalGroups)next.segments=[];
+ next.segments=rest?[]:workoutGraphAfterEdit(plan,next);
+ delete next.completedPrescription;delete next.completion;
  try{
  const overrides=JSON.parse(localStorage.getItem('athleteTrainingOverridesV1')||'{}');const history=JSON.parse(localStorage.getItem('athleteTrainingChatV1')||'[]');
  history.push({role:'assistant',text:'Ajuste desde el editor de '+plan.day,beforePlan:JSON.parse(JSON.stringify(overrides))});
