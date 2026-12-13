@@ -349,3 +349,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #project .project-week-pulse .project-section-head strong{font-size:64px;line-height:1.05;letter-spacing:-.05em;color:#d4f7a3;margin-top:12px}
 #project .project-week-pulse .project-section-head small{font-size:12px;color:#b8cbd0}
 #project .project-week-pulse .project-day-track{margin:0}
+/* Reset inherited multi-column summary rules inside the day cards. */
+#project .project-week-card .project-session>summary{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:18px minmax(48px,auto) 20px 125px!important}
+#project .project-week-card .project-session>summary>*{grid-column:1!important;grid-row:auto!important;min-width:0}
+#project .project-week-card .project-session .project-chart-preview{width:100%;height:125px;align-self:end}
+#project .project-week-card .project-session .project-chart-preview svg{display:block;width:100%;height:95px;max-height:95px}
+#project .project-week-card .project-session .endurance-chart figcaption{display:flex;justify-content:space-between;gap:8px;line-height:1.3}
+#project .project-week-card .project-session .endurance-chart figcaption span{font-size:10px!important;font-weight:400!important;line-height:1.3!important;letter-spacing:normal!important;text-transform:none!important}
+#training .endurance-week-nav button[aria-pressed=true]:not(.brick) .day-strength{color:#14374c;background:#ffffff55}
