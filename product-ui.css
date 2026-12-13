@@ -357,3 +357,24 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #project .project-week-card .project-session .endurance-chart figcaption{display:flex;justify-content:space-between;gap:8px;line-height:1.3}
 #project .project-week-card .project-session .endurance-chart figcaption span{font-size:10px!important;font-weight:400!important;line-height:1.3!important;letter-spacing:normal!important;text-transform:none!important}
 #training .endurance-week-nav button[aria-pressed=true]:not(.brick) .day-strength{color:#14374c;background:#ffffff55}
+
+/* Workout phases, grouped in their original execution order. */
+.workout-phases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+#training .workout-phase{min-width:0;padding:20px;border:1px solid #5b91bc50;background:linear-gradient(140deg,#24577c20,#ffffff03);border-radius:19px;--phase-accent:#92caff}
+#training .workout-phase.activation{--phase-accent:#f6d984;border-color:#c8a44850;background:linear-gradient(140deg,#8b6a2725,#ffffff03)}
+#training .workout-phase.main{--phase-accent:#ff96b4;border-color:#bb5d7b60;background:linear-gradient(140deg,#8e35542b,#ffffff03);grid-column:1/-1}
+#training .workout-phase.cool,#training .workout-phase.easy{--phase-accent:#8fddc8;border-color:#4b9d8650;background:linear-gradient(140deg,#2c796229,#ffffff03)}
+#training .workout-phase header{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:16px}
+#training .workout-phase h4{margin:0;font-size:15px;line-height:1.35;color:#e8f4f3}
+#training .workout-phase header>small{font-size:11px;color:#a9c1c5}
+.phase-number{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:#ffffff09;color:var(--phase-accent);font-size:11px;font-weight:700}
+.phase-dose{font-size:clamp(24px,2.4vw,32px);letter-spacing:-.04em;color:var(--phase-accent);display:block;margin-bottom:15px}
+.phase-targets{display:flex;flex-wrap:wrap;gap:8px}.phase-targets>span{display:grid;gap:8px;flex:1 1 105px;min-width:0;padding:12px;border:1px solid #ffffff15;background:#07182155;border-radius:12px}.phase-targets small{font-size:10px;line-height:1.4}.phase-targets b{font-size:17px;font-variant-numeric:tabular-nums;color:#eff8f8}
+.phase-easy{display:grid;gap:9px}.phase-easy>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;color:#acc4c8;font-size:12px}.phase-easy b{font-weight:500;color:#e2eeed}.phase-recovery{font-size:12px;line-height:1.5;color:#acc4c8;margin:13px 0 0}
+#training .endurance-actions{display:flex;flex-wrap:wrap;gap:10px}
+#training .endurance-actions button{flex:1 1 135px;min-height:56px;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:12px 15px;font-size:13px;font-weight:600;border-radius:15px;white-space:normal}
+#training .endurance-actions button>span{display:grid;place-items:center;width:29px;height:29px;flex-shrink:0;border-radius:9px;background:#ffffff0b;font-size:19px;color:#c9e6d3}
+#training .endurance-actions button[data-strength]{background:#228bce13!important;border-color:#398cc65c!important}#training .endurance-actions button[data-strength]>span{background:#228bce22;color:#9bd3ff}
+#training .endurance-actions button[data-review]>span{color:#c3ef91;background:#9bd14b15}
+.strength-week-picker{grid-template-columns:1fr!important;gap:10px}.strength-week-picker fieldset{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;padding:12px 15px}.strength-week-picker fieldset.selected{border-color:#85caff;box-shadow:0 0 0 1px #85caff33}.strength-week-picker fieldset label{margin:0;font-size:11px}.strength-week-picker fieldset>small{grid-column:1/-1;font-size:11px;color:#a9c7d7}.strength-week-picker select{min-height:44px;font-size:13px}
+@media(max-width:640px){.workout-phases{grid-template-columns:1fr;gap:10px}#training .workout-phase{padding:16px}#training .workout-phase.main{grid-column:auto}#training .workout-phase header{grid-template-columns:28px minmax(0,1fr);gap:8px}#training .workout-phase header>small{grid-column:2}.phase-targets>span{flex-basis:100px}#training .endurance-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#training .endurance-actions button{padding:10px;font-size:12px;min-height:55px;gap:7px}.strength-week-picker fieldset{grid-template-columns:1fr}.strength-week-picker fieldset>small{grid-column:1}}
