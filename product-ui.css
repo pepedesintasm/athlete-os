@@ -344,3 +344,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #project .project-rest-preview{display:flex;align-items:center;justify-content:center;height:105px;width:100%;border:1px dashed #ffffff20;border-radius:12px;background:#ffffff03;font-size:13px;color:#a6bbc4}
 #project .project-session.rest{background:#ffffff02;border-color:#34454e}
 @media(max-width:640px){#training .endurance-week-nav button{min-height:132px}#training .endurance-week-nav .day-strength{font-size:8px;padding:3px 1px}#training .endurance-actions{grid-template-columns:1fr 1fr}#training .endurance-actions button{min-height:90px;padding:12px}.day-activity-grid{grid-template-columns:1fr}#training .endurance-steps{grid-template-columns:repeat(2,minmax(0,1fr))}#project .hybrid-preview-days{grid-template-columns:1fr}#project .project-session>summary{min-height:230px;grid-template-rows:18px minmax(40px,auto) 20px 115px}#project .project-chart-preview{height:115px}}
+#project .project-week-pulse{justify-content:center;gap:22px}
+#project .project-week-pulse .project-section-head{display:grid;grid-template-columns:1fr;gap:5px}
+#project .project-week-pulse .project-section-head strong{font-size:64px;line-height:1.05;letter-spacing:-.05em;color:#d4f7a3;margin-top:12px}
+#project .project-week-pulse .project-section-head small{font-size:12px;color:#b8cbd0}
+#project .project-week-pulse .project-day-track{margin:0}
