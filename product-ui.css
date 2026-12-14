@@ -378,3 +378,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #training .endurance-actions button[data-review]>span{color:#c3ef91;background:#9bd14b15}
 .strength-week-picker{grid-template-columns:1fr!important;gap:10px}.strength-week-picker fieldset{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;padding:12px 15px}.strength-week-picker fieldset.selected{border-color:#85caff;box-shadow:0 0 0 1px #85caff33}.strength-week-picker fieldset label{margin:0;font-size:11px}.strength-week-picker fieldset>small{grid-column:1/-1;font-size:11px;color:#a9c7d7}.strength-week-picker select{min-height:44px;font-size:13px}
 @media(max-width:640px){.workout-phases{grid-template-columns:1fr;gap:10px}#training .workout-phase{padding:16px}#training .workout-phase.main{grid-column:auto}#training .workout-phase header{grid-template-columns:28px minmax(0,1fr);gap:8px}#training .workout-phase header>small{grid-column:2}.phase-targets>span{flex-basis:100px}#training .endurance-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}#training .endurance-actions button{padding:10px;font-size:12px;min-height:55px;gap:7px}.strength-week-picker fieldset{grid-template-columns:1fr}.strength-week-picker fieldset>small{grid-column:1}}
+
+/* Goal and next session share the project header. */
+#project .project-race-hero{grid-column:auto;min-width:0}
+#project .project-next-step{min-width:0;align-content:center}
+#project .project-race-hero h3{font-size:clamp(28px,3vw,40px);margin-right:110px}
+#project .project-countdown strong{font-size:52px}
+#training .endurance-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){#project .hybrid-hub{grid-template-columns:1fr}#project .project-race-hero{grid-column:1}}
+@media(max-width:640px){#training .endurance-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
