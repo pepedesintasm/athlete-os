@@ -447,3 +447,38 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 .load-totals b{color:#eff9f9}
 .load-panel details{margin-top:8px;color:#bed3d6;font-size:14px;line-height:1.55}
 @media(max-width:600px){.load-totals span{width:100%}.load-totals{gap:8px 14px}#project .week-ribbon .logged-day{font-size:10px}}
+
+/* Estado de forma */
+#fitness .score-hero,#fitness-load{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:16px;margin:0 0 18px}
+#fitness .score-hero .period-card,#fitness-load .card,#fitness .score-history-card,#fitness .score-history-table{min-width:0;border:1px solid #334956;border-radius:24px;padding:clamp(17px,2vw,28px);background:linear-gradient(135deg,#192c37,#111e27)}
+#fitness .score-hero .period-card{display:flex;flex-direction:column;justify-content:center;min-height:145px}
+#fitness .score-hero .period-card:before{display:none}
+#fitness .score-hero .period-card:first-child{background:radial-gradient(circle at 90% 15%,#44634355,transparent 70%),#172c29;border-color:#587855;display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-content:center}
+#fitness .score-hero .fitness-number{font-size:clamp(30px,3vw,44px);color:#eaf6ff;font-variant-numeric:tabular-nums}
+#fitness #score-page-current{grid-column:1;grid-row:1/3;align-self:center;display:grid;place-items:center;width:96px;height:96px;border-radius:50%;margin:0;background:radial-gradient(closest-side,#162825 84%,transparent 86%),conic-gradient(#c1f98a var(--score),#ffffff16 0);font-size:30px;color:#ceffa6}
+#fitness .score-hero article:first-child .period-kicker{align-self:end}
+#fitness .fitness-detail,#fitness-load p,.effort-modal p{color:#acc1c6;font-size:13px;line-height:1.55}
+#fitness-load{grid-template-columns:1fr 1fr}
+#fitness-load .load-panel{background:linear-gradient(135deg,#18333a,#111d29)}
+#fitness-load .load-bars>div:first-child b{color:#b4f7cd;font-size:26px}
+#fitness-load h2,#fitness .score-history-card h2,.effort-modal h2{margin:6px 0;font-size:clamp(20px,2vw,25px);letter-spacing:-.035em}
+#fitness details summary{color:#c3ed9b;font-size:13px;font-weight:600;cursor:pointer;padding:12px 0}
+#fitness-load details{border-top:1px solid #ffffff16;margin-top:8px}
+.dose-examples{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.dose-examples span{background:#ffffff08;padding:10px 4px;border-radius:12px;text-align:center;font-size:11px}
+.dose-examples b{display:block;color:#9be9d8;font-size:17px;margin-top:6px}
+#fitness .review-list{max-height:465px;overflow:auto;scrollbar-width:thin}
+#fitness .effort-row{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;padding:13px 0;gap:12px;color:#edf6f6;border:0;border-top:1px solid #ffffff14;background:none;cursor:pointer;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+#fitness .effort-row:hover{background:#ffffff07}
+.effort-row small{display:block;font-size:12px;color:#adc3ce;margin-top:4px}
+.effort-row span+span{flex:0 0 36%;text-align:right;font-size:12px}
+.effort-row span+span small{color:#c2f59e}
+.effort-modal{background:#13232d;color:#eef8fc;border:1px solid #41616a;border-radius:24px;width:min(410px,92vw);padding:24px}
+.effort-modal::backdrop{background:#03090dc9;backdrop-filter:blur(5px)}
+.effort-modal label{display:grid;gap:8px;margin:18px 0;font-size:14px}
+.effort-modal select,.effort-modal button{font:inherit;border:1px solid #435761;padding:12px;border-radius:12px;background:#0b181e;color:inherit;min-height:46px;cursor:pointer}
+.effort-modal footer{display:flex;gap:12px}.effort-modal button{flex:1}.effort-modal [type=submit]{background:#c9fa96;color:#13241b;font-weight:700}
+#fitness .score-history-card .card-head{flex-wrap:wrap;gap:14px}
+#fitness .score-history-table .table-wrap{max-height:380px;overflow:auto}
+@media(max-width:1050px){#fitness .score-hero{grid-template-columns:1fr 1fr}#fitness .score-hero article:first-child{grid-column:1/-1}#fitness-load{grid-template-columns:1fr}}
+@media(max-width:600px){#fitness .score-hero{gap:9px}#fitness .score-hero .period-card{min-height:0;padding:14px}#fitness .period-kicker{font-size:10px;line-height:1.4}#fitness .fitness-detail{font-size:12px}#fitness .score-controls{width:100%;display:flex}#fitness .score-controls button{flex:1;min-width:0;padding:10px 4px;font-size:12px}#fitness .effort-row{font-size:12px}#fitness .effort-modal select{font-size:16px}}
