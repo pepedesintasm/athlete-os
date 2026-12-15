@@ -196,15 +196,20 @@ def configure(draft,state,monday,now,decode):
         dates=[monday+dt.timedelta(days=i) for i in range(7)]
         blocked={i for i,d in enumerate(dates) if d.isoformat() in (cfg.get('unavailable') or [])}
         holidays=cfg.get('holidays') or []
-        if phase in ('base','specific','taper'):
-            # Keep the transition and the longer easy ride on separate days.
-            sessions=[easy_run,rest(),run_quality,rest(),friday,rest(),long_ride]
-            if 4 in blocked:
-                sessions[4],sessions[5]=sessions[5],sessions[4]
-            if 0 in blocked:
-                sessions[0],sessions[1]=sessions[1],sessions[0]
-                if 4 in blocked:
-                    sessions[2],sessions[3]=sessions[3],sessions[2]
+        if phase in ('base','specific','taper') and not (near_term and bad):
+            # Spread the same volume over five days when availability permits.
+            if len(blocked)>=3:
+                sessions=[easy_run,rest(),run_quality,rest(),friday,rest(),long_ride]
+                if blocked=={0,2,4}:
+                    sessions=[rest(),easy_run,rest(),run_quality,rest(),friday,long_ride]
+            elif 4 in blocked or dates[1].isoformat() in holidays:
+                sessions=[easy_run,bike_quality,rest(),run_quality,rest(),third_run,long_ride]
+            else:
+                sessions=[easy_run,rest(),run_quality,rest(),bike_quality,third_run,long_ride]
+                if transition and not blocked:
+                    # Rehearse T2 separately without adding endurance volume.
+                    practice=s('Ensayo de transición',[],8,[b('T2',[['Preparación','Coloca casco y zapatillas'],['Cambio','Practica el cambio a pie, sin correr']])],'Ensayo técnico sin carga.')
+                    sessions[4:6]=[friday,practice]
         for i in sorted(blocked):
             if dates[i]<today or dates[i]==race:continue
             item=sessions[i]
