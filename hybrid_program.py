@@ -44,7 +44,7 @@ def configure(draft,state,monday,now,decode):
         if not isinstance(n,dict) or not key.startswith(('plan:','strength:')):continue
         try:context_day=dt.date.fromisoformat(n.get('date',''))
         except (ValueError,TypeError):continue
-        if today-dt.timedelta(days=2)<=context_day<=today and n.get('training_signal') in ('fatigue','pain'):bad=True
+        if today-dt.timedelta(days=2)<=context_day<=today and (n.get('training_signal') in ('fatigue','pain') or str(n.get('effort')) in ('8','9','10')):bad=True
     # Compare complete seven-day windows, never an unfinished calendar week.
     recent_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=7)<=d<today)
     prior_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=28)<=d<today-dt.timedelta(days=7))/3
@@ -192,6 +192,39 @@ def configure(draft,state,monday,now,decode):
         pref=str(decode(state,'athleteTrainingLongRideDayV1',0))
         if pref=='6':sessions[5],sessions[6]=sessions[6],sessions[5]
         elif pref=='-1' and phase!='half':sessions[6]=rest()
+    if cfg.get('calendar_enabled') and phase in ('base','specific','taper','race'):
+        dates=[monday+dt.timedelta(days=i) for i in range(7)]
+        blocked={i for i,d in enumerate(dates) if d.isoformat() in (cfg.get('unavailable') or [])}
+        holidays=cfg.get('holidays') or []
+        if phase in ('base','specific','taper'):
+            # Keep the transition and the longer easy ride on separate days.
+            sessions=[easy_run,rest(),run_quality,rest(),friday,rest(),long_ride]
+            if 4 in blocked:
+                sessions[4],sessions[5]=sessions[5],sessions[4]
+            if 0 in blocked:
+                sessions[0],sessions[1]=sessions[1],sessions[0]
+                if 4 in blocked:
+                    sessions[2],sessions[3]=sessions[3],sessions[2]
+        for i in sorted(blocked):
+            if dates[i]<today or dates[i]==race:continue
+            item=sessions[i]
+            free=[j for j,x in enumerate(sessions) if j not in blocked and dates[j]>=today and dates[j]!=race and not x['sports']]
+            if item['sports'] and free and phase!='race':
+                sessions[min(free,key=lambda j:abs(j-i))]=item
+            sessions[i]={**rest(),'title':'Día libre','purpose':'Sin disponibilidad. No hay que compensar esta sesión.','unavailable':True}
+        for d,item in zip(dates,sessions):
+            if 'Ride' not in item['sports'] or d==race:continue
+            outside=d>indoor_end and (d.weekday()>=4 or d.isoformat() in holidays)
+            item['indoor']=not outside
+            mode='Bici exterior' if outside else 'Bici indoor'
+            suffix=' · viernes tarde' if outside and d.weekday()==4 and d.isoformat() not in holidays else ''
+            item['title']=item['title'].replace(ride_title,'Bici').replace('Bici indoor','Bici')
+            if item['title'].startswith('Bici'):
+                item['title']=mode+item['title'][4:]+suffix
+            else:
+                item['title']+=' · '+('exterior' if outside else 'indoor')+suffix
+            if item['groups']:item['groups'][0]['title']=mode
+        indoor=all(x.get('indoor',False) for x in sessions if 'Ride' in x['sports'])
     names=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo']
     plans={}
     for i,p in enumerate(sessions):
@@ -218,7 +251,7 @@ def project_week(plan, state, today, decode):
         seen.add(uid);rows.append(a)
     counts={};active_days=set();unrecorded=0
     for key,p in list(result['plans'].items()):
-        if isinstance(overrides,dict) and isinstance(overrides.get(key),dict):
+        if not p.get('unavailable') and isinstance(overrides,dict) and isinstance(overrides.get(key),dict):
             p={**p,**copy.deepcopy(overrides[key]),'key':key,'manual':True}
         actual=[a for a in rows if str(a.get('date',''))[:10]==key]
         summary=[]

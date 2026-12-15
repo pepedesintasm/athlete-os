@@ -387,3 +387,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #training .endurance-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:900px){#project .hybrid-hub{grid-template-columns:1fr}#project .project-race-hero{grid-column:1}}
 @media(max-width:640px){#training .endurance-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#training .endurance-actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+#training .endurance-actions button{min-width:0;white-space:normal;line-height:1.25}
+.session-verdict{display:grid;gap:9px;padding:18px;margin-top:14px;background:linear-gradient(115deg,#183937,#15232d);border:1px solid #39605d;border-radius:18px;color:#edfff9;overflow-wrap:anywhere}
+.session-verdict header{display:flex;flex-wrap:wrap;gap:6px}
+.session-verdict header span{background:#bbf6d516;color:#b6f2cf;padding:5px 10px;border-radius:20px;font-size:12px}
+.session-verdict p,.session-verdict summary{margin:0;color:#bdd2d2;font-size:14px;line-height:1.45}
+.session-verdict summary{cursor:pointer}
+@media(max-width:600px){#training .endurance-actions{grid-template-columns:1fr 1fr}#training .endurance-actions [data-review]{grid-column:1/-1}}
