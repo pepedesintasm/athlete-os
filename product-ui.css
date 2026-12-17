@@ -482,3 +482,45 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #fitness .score-history-table .table-wrap{max-height:380px;overflow:auto}
 @media(max-width:1050px){#fitness .score-hero{grid-template-columns:1fr 1fr}#fitness .score-hero article:first-child{grid-column:1/-1}#fitness-load{grid-template-columns:1fr}}
 @media(max-width:600px){#fitness .score-hero{gap:9px}#fitness .score-hero .period-card{min-height:0;padding:14px}#fitness .period-kicker{font-size:10px;line-height:1.4}#fitness .fitness-detail{font-size:12px}#fitness .score-controls{width:100%;display:flex}#fitness .score-controls button{flex:1;min-width:0;padding:10px 4px;font-size:12px}#fitness .effort-row{font-size:12px}#fitness .effort-modal select{font-size:16px}}
+
+/* Predicciones */
+#predictions .prediction-section{display:grid;gap:16px;margin-top:20px;line-height:1.45;font-variant-numeric:tabular-nums;color:#eef8fc}
+.forecast-top,.forecast-distances,.forecast-evidence,.forecast-legs,.forecast-splits>div{display:grid;gap:12px;min-width:0}
+.forecast-top{grid-template-columns:1.25fr 1fr;gap:16px}
+#predictions .prediction-section :is(article,.forecast-source,details){border:1px solid #334956;border-radius:22px;background:linear-gradient(125deg,#192c37,#111e27);padding:clamp(18px,2vw,30px);min-width:0}
+#predictions .prediction-section small{display:block;color:#a6c6d1;font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:650}
+#predictions .prediction-section p,.forecast-volume,.forecast-distances span{color:#abc2cc;font-size:13px;margin:0;line-height:1.55}
+#predictions .prediction-section .forecast-hero{position:relative;overflow:hidden;isolation:isolate;border-color:#516e54;background:radial-gradient(ellipse at 90% 15%,#42634277,transparent 65%),linear-gradient(130deg,#1d342e,#122128);display:flex;flex-direction:column;justify-content:center;padding:clamp(22px,3vw,42px)}
+.forecast-hero svg{position:absolute;z-index:-1;width:72%;right:-30%;top:-23%;color:#bef98535;transform:rotate(35deg);pointer-events:none}
+#predictions .forecast-hero small,.forecast-hero>b,.forecast-goal strong{color:#cdfa99}
+.forecast-time{font-size:clamp(62px,7vw,110px);letter-spacing:-.07em;font-weight:750;line-height:1.1;margin:18px 0 6px}
+.forecast-hero>b{font-size:22px}
+.forecast-goal{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid #b1db992e;margin:32px 0 10px;padding-top:20px;font-size:15px}
+#predictions .prediction-section .forecast-source{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:5px 12px;text-align:left;cursor:pointer;padding:16px 21px;color:#f0f8fc;font:inherit;width:100%}
+.forecast-source small{grid-column:1/-1}
+.forecast-source strong,.forecast-race strong,.forecast-distances strong{font-size:clamp(20px,2vw,30px);letter-spacing:-.045em;line-height:1.25;display:block}
+.forecast-source span{font-size:12px;color:#b1c9d1;align-self:center}
+#predictions .prediction-section .forecast-source:hover{border-color:#9fcfbb}
+#predictions .forecast-source:first-child small{color:#77dbc8}
+#predictions .forecast-source:nth-child(2) small{color:#ffcb83}
+#predictions .forecast-source:nth-child(3) small{color:#c8b3ff}
+.forecast-volume{text-align:center;align-self:center}
+.forecast-volume b{color:#edf6ff}
+.forecast-distances,.forecast-legs{grid-template-columns:repeat(3,minmax(0,1fr))}
+.forecast-distances strong,.forecast-race strong{font-size:clamp(26px,3vw,40px);margin:12px 0 4px}
+.forecast-distances b{color:#9edbff;font-size:16px}
+.forecast-distances span{display:block;margin-top:10px}
+#predictions .prediction-section .forecast-race{display:grid;grid-template-columns:1fr 2fr;align-items:center;gap:14px;background:linear-gradient(115deg,#382720,#1b242e);border-color:#674637}
+#predictions .forecast-race small{color:#ffb77a}
+.forecast-race p{grid-column:1/-1}
+.forecast-splits>div{grid-template-columns:repeat(auto-fit,minmax(95px,1fr));margin:15px 0}
+.forecast-legs span,.forecast-splits span{display:grid;gap:5px;font-size:12px;color:#bed0d8;background:#ffffff08;padding:13px;border-radius:14px}
+.forecast-legs b,.forecast-splits b{font-size:20px;color:#ffd2a8}
+.forecast-legs span:nth-child(2) b{color:#ffe87b}
+.forecast-splits b{color:#d6beff}
+#predictions .prediction-section details{padding:15px 20px}
+#predictions .prediction-section summary{cursor:pointer;color:#c2d5df;font-size:14px}
+#predictions .prediction-section details p{margin-top:12px}
+@media(max-width:1150px){#predictions .prediction-section .forecast-source{grid-template-columns:1fr}}
+@media(max-width:850px){.forecast-top,#predictions .prediction-section .forecast-race{grid-template-columns:minmax(0,1fr)}.forecast-legs{gap:5px}.forecast-legs span{padding:10px 6px;font-size:11px}.forecast-legs b{font-size:16px}}
+@media(max-width:620px){.forecast-distances{grid-template-columns:minmax(0,1fr);gap:8px}#predictions .forecast-distances article{display:grid;align-items:center;grid-template-columns:1fr auto;padding:15px 18px}.forecast-distances strong{grid-row:1/3;grid-column:2;margin:0}.forecast-distances span{grid-column:1/-1;margin-top:4px}.forecast-goal{font-size:13px}.forecast-hero svg{top:-5%}}
