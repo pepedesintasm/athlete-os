@@ -88,7 +88,7 @@ def configure(draft,state,monday,now,decode):
         sessions[3]=s('Carrera de activación',['Run'],20,[run(20)],'Sin acumular fatiga.');sessions[4]=rest();sessions[6]=s('Bici suave',['Ride'],30,[ride(30)],'Termina fresco.')
         if phase=='race':
             sessions[5]=rest()
-            sessions[race.weekday()]=s('Duatlón Sprint · 5 / 20 / 2,5',['Run','Ride'],'Competición',[b('Carrera · 5 km',[['Salida','Primer kilómetro controlado; no persigas el récord de 5K']]),b('Bici · 20 km',[['Estrategia','Esfuerzo sostenible y atención al circuito y normas oficiales']]),b('Carrera · 2,5 km',[['Salida de T2','Primeros minutos progresivos; aumenta solo si mantienes técnica']])],'Revisa horarios, casco, dorsal y transiciones. No hay un ritmo de competición validado todavía.')
+            sessions[race.weekday()]=s('Duatlón Sprint · 4 / 20 / 4',['Run','Ride'],'Competición',[b('Carrera 1 · 4 km',[['Salida','Primer kilómetro controlado; no persigas el récord de 5K']]),b('Bici · 20 km',[['Estrategia','Esfuerzo sostenible y atención al circuito y normas oficiales']]),b('Carrera 2 · 4 km',[['Salida de T2','Primeros minutos progresivos; aumenta solo si mantienes técnica']])],'Revisa horarios, casco, dorsal y transiciones. No hay un ritmo de competición validado todavía.')
     elif phase=='recover':
         sessions=[rest(),s('Torso opcional',['Weight Training'],25,[b('Torso suave',[[x[0],'2 series cómodas'] for x in push['items'][:3]])],'Solo si te encuentras recuperado.'),rest(),s('Rodaje de vuelta',['Run'],20,[run(20)],'Solo sin dolor y con sensaciones normales.'),rest(),s('Bici de recuperación',['Ride'],25,[ride(25)],'Opcional.'),s('Rodaje fácil',['Run'],25,[run(25)],'Revisa recuperación antes de construir el siguiente bloque.')]
     elif phase=='half':
@@ -146,8 +146,20 @@ def configure(draft,state,monday,now,decode):
         # Two sport sessions share Friday. The short third run is not another
         # hard workout; it becomes a specific transition closer to the duathlon.
         transition=phase=='specific' and readiness and not reduced
+        if transition:
+            # Progress by weeks to the event, independent of the project start.
+            stage=max(0,min(2,(34-(race-monday).days)//7))
+            sustained=min((8,12,16)[stage],max(6,round(median*.55)))
+            effort=(3,4,5)[stage] if len(rides)>=3 else 3
+            third_run=endurance('Carrera tras T2','Run',[
+                segment('Encontrar la zancada',4,2),
+                segment('Ritmo estable',sustained,effort),
+                segment('Soltar',4,2)],'Corre con control tras la bici.')
+            if stage==2:
+                bike_quality=base_ride(min(40,long_minutes))
+            focus='Segunda carrera de 4 km · '+str(sustained)+' min estables tras la bici'
         friday_segments=[{**x,'label':'Bici · '+x['label'],'sport':'Ride'} for x in bike_quality['segments']]+[{**x,'label':'Carrera · '+x['label'],'sport':'Run'} for x in third_run['segments']]
-        friday=s('Transición bici → carrera' if transition else 'Bici por bloques + rodaje fácil',['Ride','Run'],sum(x['minutes'] for x in friday_segments),[b(ride_title,bike_quality['groups'][0]['items']),b('Carrera tras la bici' if transition else 'Rodaje fácil',third_run['groups'][0]['items'])],('Practica el cambio de calzado y empieza a correr muy suave. No es una simulación máxima.' if transition else 'Puedes separar los dos bloques en el día. El rodaje es fácil; no añadas otro tempo.'),segments=friday_segments)
+        friday=s('Transición bici → carrera' if transition else 'Bici por bloques + rodaje fácil',['Ride','Run'],sum(x['minutes'] for x in friday_segments),[b(ride_title,bike_quality['groups'][0]['items']),b('Carrera tras la bici' if transition else 'Rodaje fácil',third_run['groups'][0]['items'])],('Pasa de la bici a correr sin pausa innecesaria. Pasos cortos al salir, ritmo uniforme después. Reserva para completar los 4 km finales el día de la prueba.' if transition else 'Puedes separar los dos bloques en el día. El rodaje es fácil; no añadas otro tempo.'),segments=friday_segments)
         if phase=='taper':
             easy_run=easy_session(25)
             run_quality=intervals('Afinar · 3 × 2 min','Run',3,2,2,6,warm=8,cool=6)
@@ -158,7 +170,7 @@ def configure(draft,state,monday,now,decode):
         sessions=[easy_run,rest(),run_quality,rest(),friday,rest(),long_ride]
         if phase=='race':
             sessions=[easy_session(20),base_ride(20),intervals('Activación · 3 × 1 min','Run',3,1,2,6,warm=8,cool=5),rest(),base_ride(15),rest(),rest()]
-            sessions[race.weekday()]=s('Duatlón Sprint · 5 / 20 / 2,5',['Run','Ride'],'Competición',[b('Carrera · 5 km',[['Salida','Controla el primer kilómetro']]),b('Bici · 20 km',[['Esfuerzo','Sostenible; evita salir por encima de tus posibilidades']]),b('Carrera · 2,5 km',[['Salida de T2','Empieza controlado y aumenta si responden las piernas']])],'Confirma horarios y circuito. No añadimos una predicción de ritmo sin una prueba reciente validada.')
+            sessions[race.weekday()]=s('Duatlón Sprint · 4 / 20 / 4',['Run','Ride'],'Competición',[b('Carrera 1 · 4 km',[['Salida','Primer km controlado. Mantén un ritmo uniforme hasta T1 sin esprintar.']]),b('Bici · 20 km',[['Esfuerzo','Pedalea estable. Suelta un desarrollo en el último km para preparar T2.']]),b('Carrera 2 · 4 km',[['Salida de T2','Primer km con pasos cortos, km 2–3 estables. Acelera en el último si mantienes la técnica.']])],'Confirma horarios y circuito. No añadimos una predicción de ritmo sin una prueba reciente validada.')
             focus='Semana de carrera · frescura y confianza'
         # Recovery overrides also apply in taper; pain/fatigue are not waived.
         if near_term and bad and phase in ('taper','race'):
@@ -201,15 +213,23 @@ def configure(draft,state,monday,now,decode):
             if len(blocked)>=3:
                 sessions=[easy_run,rest(),run_quality,rest(),friday,rest(),long_ride]
                 if blocked=={0,2,4}:
-                    sessions=[rest(),easy_run,rest(),run_quality,rest(),friday,long_ride]
+                    # Avoid consecutive bike days on the short Christmas week.
+                    sessions=[rest(),run_quality,rest(),long_ride,rest(),easy_run,friday]
+                    if not reduced:
+                        # Keep Sunday's combination aerobic after Saturday's run.
+                        light=base_ride(25)
+                        parts=[{**x,'sport':sport} for sport,part in [('Ride',light),('Run',third_run)] for x in part['segments']]
+                        sessions[6]=s('Bici suave + rodaje fácil',['Ride','Run'],sum(x['minutes'] for x in parts),light['groups']+third_run['groups'],'Ambos bloques cómodos. Puedes separarlos.',segments=parts)
+                        focus='Una sesión de calidad y un enlace suave'
+            elif transition and not blocked and dates[1].isoformat() in holidays:
+                sessions=[easy_run,long_ride,rest(),run_quality,rest(),friday,rest()]
             elif 4 in blocked or dates[1].isoformat() in holidays:
                 sessions=[easy_run,bike_quality,rest(),run_quality,rest(),third_run,long_ride]
             else:
                 sessions=[easy_run,rest(),run_quality,rest(),bike_quality,third_run,long_ride]
                 if transition and not blocked:
-                    # Rehearse T2 separately without adding endurance volume.
-                    practice=s('Ensayo de transición',[],8,[b('T2',[['Preparación','Coloca casco y zapatillas'],['Cambio','Practica el cambio a pie, sin correr']])],'Ensayo técnico sin carga.')
-                    sessions[4:6]=[friday,practice]
+                    # Keep Saturday free between the brick and endurance ride.
+                    sessions[4:6]=[friday,rest()]
         for i in sorted(blocked):
             if dates[i]<today or dates[i]==race:continue
             item=sessions[i]
