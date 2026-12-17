@@ -214,7 +214,7 @@ def configure(draft,state,monday,now,decode):
                 sessions=[easy_run,rest(),run_quality,rest(),friday,rest(),long_ride]
                 if blocked=={0,2,4}:
                     # Avoid consecutive bike days on the short Christmas week.
-                    sessions=[rest(),run_quality,rest(),long_ride,rest(),easy_run,friday]
+                    sessions=[rest(),run_quality,rest(),base_ride(min(40,long_ride["planned_minutes"])),rest(),easy_run,friday]
                     if not reduced:
                         # Keep Sunday's combination aerobic after Saturday's run.
                         light=base_ride(25)
