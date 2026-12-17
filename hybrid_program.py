@@ -19,6 +19,14 @@ def configure(draft,state,monday,now,decode):
     try:race=dt.date.fromisoformat(goals['date']);start=dt.date.fromisoformat(cfg['start']);indoor_end=dt.date.fromisoformat(cfg['indoor_until'])
     except (ValueError,TypeError,KeyError):return draft
     today=now.date();phase=phase_for(monday,race,start);week_index=max(0,(monday-start).days//7)
+    course=cfg.get('valdebebas') if race.isoformat()=='2027-02-07' else None
+    if not isinstance(course,dict):course={}
+    def ref(name):
+        try:
+            a,b=map(int,str(course.get(name,'')).split(':'))
+            if 2<=a<=10 and 0<=b<60:return a*60+b
+        except ValueError:pass
+    def pace(seconds):return f'{seconds//60}:{seconds%60:02}'
     activities=decode(state,'athleteLocalActivitiesV1',[]);notes=decode(state,'athleteActivityNotes',{});seen=set();rows=[]
     for a in activities if isinstance(activities,list) else []:
         if not isinstance(a,dict):continue
@@ -158,8 +166,44 @@ def configure(draft,state,monday,now,decode):
             if stage==2:
                 bike_quality=base_ride(min(40,long_minutes))
             focus='Segunda carrera de 4 km · '+str(sustained)+' min estables tras la bici'
+        if course and phase in ('base','specific') and readiness and not reduced:
+            left=(race-monday).days
+            if left==41:
+                run_quality=intervals('Cuestas · 5 × 90 s','Run',5,1.5,1.5,7)
+                run_quality['purpose']='Sube con pasos cortos, baja al trote. En cinta usa pendiente moderada. Practica la remontada del primer 4 km.'
+                focus='Subidas controladas · sostener el esfuerzo al coronar'
+            elif left==27:
+                run_quality=intervals('Ritmo sostenido · 2 × 7 min','Run',2,7,3,6)
+                tempo=True
+            elif left==20:
+                run_quality=intervals('Afinar en llano · 4 × 2 min','Run',4,2,2,7)
+                tempo=False
+            if ref('reps') and left in (48,27,20):
+                target=ref('reps')+(17 if tempo else 0)
+                for x in run_quality['segments']:
+                    if x['effort']>=6:x['pace']=pace(target)
+                run_quality['purpose']=f'En llano o cinta, referencia {pace(target)}/km. Prioriza el esfuerzo y termina con margen.'
+            if transition and len(rides)>=3 and left in (27,20):
+                if left==27:
+                    bike_quality=intervals('Bici · cuestas', 'Ride',3,5,3,6,warm=8,cool=5)
+                else:
+                    bike_quality=intervals('Bici · dos vueltas','Ride',2,12,3,6,warm=8,cool=5)
+                focus='T2 · '+str(sustained)+' min estables después de la bici'
         friday_segments=[{**x,'label':'Bici · '+x['label'],'sport':'Ride'} for x in bike_quality['segments']]+[{**x,'label':'Carrera · '+x['label'],'sport':'Run'} for x in third_run['segments']]
         friday=s('Transición bici → carrera' if transition else 'Bici por bloques + rodaje fácil',['Ride','Run'],sum(x['minutes'] for x in friday_segments),[b(ride_title,bike_quality['groups'][0]['items']),b('Carrera tras la bici' if transition else 'Rodaje fácil',third_run['groups'][0]['items'])],('Pasa de la bici a correr sin pausa innecesaria. Pasos cortos al salir, ritmo uniforme después. Reserva para completar los 4 km finales el día de la prueba.' if transition else 'Puedes separar los dos bloques en el día. El rodaje es fácil; no añadas otro tempo.'),segments=friday_segments)
+        if course and transition:
+            friday['purpose']='En las rampas regula por esfuerzo. Cambia de calzado, corre 4 min suaves y estabiliza la zancada. Anota ambos parciales y el esfuerzo.'
+            if left==20 and len(rides)>=3 and sustained>=14:
+                opening=[dict(segment('Carrera · activar',5,2),sport='Run'),dict(segment('Carrera · control',5,5),sport='Run')]
+                friday['segments']=opening+friday_segments
+                friday['groups'].insert(0,b('Primera carrera',[['Activar','5 min suaves'],['Control','5 min a esfuerzo 5/10']]))
+                friday['planned_minutes']+=10
+                friday['duration']=str(friday['planned_minutes'])+' min'
+                friday['title']='Ensayo corto · correr → bici → correr'
+                friday['purpose']='Ensaya ambos cambios, sin buscar marca. Bici uniforme en dos bloques. Corre el último tramo de menos a más, sin forzar en las cuestas.'
+                easy_run=easy_session(max(20,easy_minutes-10))
+                long_ride=base_ride(min(50,long_minutes))
+                focus='Ensayo de Valdebebas · dos transiciones'
         if phase=='taper':
             easy_run=easy_session(25)
             run_quality=intervals('Afinar · 3 × 2 min','Run',3,2,2,6,warm=8,cool=6)
@@ -248,8 +292,18 @@ def configure(draft,state,monday,now,decode):
                 item['title']=mode+item['title'][4:]+suffix
             else:
                 item['title']+=' · '+('exterior' if outside else 'indoor')+suffix
-            if item['groups']:item['groups'][0]['title']=mode
+            if item['groups']:
+                group_index=1 if item['groups'][0]['title']=='Primera carrera' else 0
+                item['groups'][group_index]['title']=mode
         indoor=all(x.get('indoor',False) for x in sessions if 'Ride' in x['sports'])
+    if course:
+        for i,item in enumerate(sessions):
+            if monday+dt.timedelta(days=i)==race and phase=='race':
+                item['purpose']='Valdebebas · controla la bajada inicial. Reserva para la subida desde el km 2,5. Dos vueltas en bici a esfuerzo estable. Última carrera en subida entre los km 2,5 y 3,5.'
+            elif item['title']=='Rodaje fácil' and ref('easy'):
+                item['purpose']=f"En llano, alrededor de {pace(ref('easy'))}/km si puedes conversar. Afloja en subida o con piernas cargadas."
+            elif item['sports']==['Ride'] and item.get('indoor'):
+                item['purpose']+=' Anota vatios medios y esfuerzo en la misma bici para comparar.'
     names=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo']
     plans={}
     for i,p in enumerate(sessions):

@@ -227,8 +227,16 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const related=m.eligible.filter(x=>x.a.distance_km>=8&&x.age<=42);
   const check=m.stale?'Falta una carrera reciente para actualizar la estimación.':r?.km>=9.9&&r.km<=10.2?'La referencia cubre prácticamente los 10 km.':!related.length?'Un 5 km continuo a esfuerzo de competición ayudaría a afinar el pronóstico.':'La proyección parte de otra distancia. Un 10 km reciente daría una referencia más directa.';
   const cards=[['5 km',5],['Media maratón',21.0975],['Maratón',42.195]];
-  const rides=DATA.activities.filter(a=>a.sport==='Ride'&&a.distance_km>=15&&a.moving_s>0).map(a=>a.distance_km*3600/a.moving_s).filter(v=>v>8&&v<60).sort((a,b)=>a-b);
-  const bike=rides.length?72000/rides[Math.floor(rides.length/2)]:null;
+  const cutoff=new Date();cutoff.setDate(cutoff.getDate()-56);
+  const rides=DATA.activities.filter(a=>a.sport==='Ride'&&a.distance_km>=15&&a.moving_s>0)
+    .map(a=>({date:new Date(a.date),speed:a.distance_km*3600/a.moving_s}))
+    .filter(x=>x.speed>8&&x.speed<60&&x.date<=new Date());
+  const recentBike=rides.filter(x=>x.date>=cutoff);
+  const useRecent=recentBike.length>=3;
+  const speeds=(useRecent?recentBike:rides).map(x=>x.speed).sort((a,b)=>a-b);
+  const mid=Math.floor(speeds.length/2);
+  const median=speeds.length?(speeds[mid]+speeds[Math.floor((speeds.length-1)/2)])/2:null;
+  const bike=median?72000/median:null;
   const legs=[['4 km',m.estimate*Math.pow(.4,1.06)],['20 km',bike],['4 km',m.estimate*Math.pow(.4,1.06)*1.05]];
   const race=goal()?.date;
   host.innerHTML=`
@@ -251,7 +259,7 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   ${r?`<div class="forecast-distances">${cards.map(([name,km])=>{const v=m.estimate*Math.pow(km/10,1.06),long=km>Math.max(r.km,...m.eligible.map(x=>x.a.distance_km))*1.5;return `<article><small>${name}</small><strong>${clock(v)}</strong><b>${clock(v/km)} /km</b><span>${long?'Extrapolación larga':'Orientativo'} · ${band(v,m.uncertainty+(long?.08:0))}</span></article>`}).join('')}</div>`:''}
   <article class="forecast-race"><div><small>DUATLÓN SPRINT ${/^\d{4}-\d{2}-\d{2}$/.test(race)?' · '+esc(dateLabel(race)):''}</small><strong>${r&&bike?clock(legs.reduce((n,l)=>n+l[1],120)):'Sin referencia suficiente'}</strong></div>
   ${r&&bike?`<div class="forecast-legs">${legs.map(([label,secs],i)=>`<span>${i===1?'Bici':i===0?'Carrera 1':'Carrera 2'} · ${label}<b>${clock(secs)}</b></span>`).join('')}</div>`:''}
-  <p>Incluye 2 min de transiciones, la velocidad mediana de salidas de 15 km o más y un 5 % extra en la segunda carrera.</p></article>
+  <p>${bike?'Bici · '+median.toFixed(1)+' km/h · mediana de '+speeds.length+' salidas de al menos 15 km '+(useRecent?'en 56 días':'del histórico')+'. ':''}Supuestos · 2 min en cambios y 5 % extra al correr tras la bici. Sin corregir por desnivel, viento ni grupo.</p></article>
   <details class="forecast-method"><summary>Cómo se calcula · ${m.runs.length} carreras analizadas</summary>
   <p>${latest?'Última carrera · '+date(latest)+'. ':''}Comparamos carreras continuas de al menos 3 km y tramos de 5 o 10 km de las últimas 12 semanas. Usamos el tiempo transcurrido, incluidas las recuperaciones. Descartamos sesiones con más del 10 % de pausa respecto al tiempo en movimiento.</p>
   <p>Para comparar distancias multiplicamos el tiempo por (distancia objetivo / distancia recorrida) elevado a 1,06. Priorizamos tiempos rápidos y recientes. La distancia, el pulso respecto a tus carreras y la estabilidad de la cadencia ayudan a elegir entre resultados cercanos.</p>
