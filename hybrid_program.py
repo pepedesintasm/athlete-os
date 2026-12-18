@@ -18,6 +18,7 @@ def configure(draft,state,monday,now,decode):
     if not isinstance(cfg,dict) or not cfg.get('enabled'):return draft
     try:race=dt.date.fromisoformat(goals['date']);start=dt.date.fromisoformat(cfg['start']);indoor_end=dt.date.fromisoformat(cfg['indoor_until'])
     except (ValueError,TypeError,KeyError):return draft
+    keep=isinstance(cfg.get('athlete'),dict) and cfg['athlete'].get('keepIntensity') is True
     today=now.date();phase=phase_for(monday,race,start);week_index=max(0,(monday-start).days//7)
     course=cfg.get('valdebebas') if race.isoformat()=='2027-02-07' else None
     if not isinstance(course,dict):course={}
@@ -47,12 +48,12 @@ def configure(draft,state,monday,now,decode):
     for a,d,_ in rows:
         key=f"{a.get('date','')}|{a.get('sport','')}|{a.get('distance_km',0)}|{a.get('moving_s',0)}"
         n=notes.get(key,{}) if isinstance(notes,dict) else {}
-        if d>=today-dt.timedelta(days=2) and (n.get('feeling')=='bad' or n.get('training_signal') in ('fatigue','pain') or str(n.get('effort')) in ('8','9','10')):bad=True
+        if d>=today-dt.timedelta(days=2) and (n.get('feeling')=='bad' or n.get('training_signal') in ('fatigue','pain') or (not keep and str(n.get('effort')) in ('8','9','10'))):bad=True
     for key,n in notes.items() if isinstance(notes,dict) else []:
         if not isinstance(n,dict) or not key.startswith(('plan:','strength:')):continue
         try:context_day=dt.date.fromisoformat(n.get('date',''))
         except (ValueError,TypeError):continue
-        if today-dt.timedelta(days=2)<=context_day<=today and (n.get('training_signal') in ('fatigue','pain') or str(n.get('effort')) in ('8','9','10')):bad=True
+        if today-dt.timedelta(days=2)<=context_day<=today and (n.get('training_signal') in ('fatigue','pain') or (not keep and str(n.get('effort')) in ('8','9','10'))):bad=True
     # Compare complete seven-day windows, never an unfinished calendar week.
     recent_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=7)<=d<today)
     prior_run=sum(m for a,d,m in rows if a.get('sport')=='Run' and today-dt.timedelta(days=28)<=d<today-dt.timedelta(days=7))/3
@@ -61,7 +62,7 @@ def configure(draft,state,monday,now,decode):
     consistency_drop=prior_run>=30 and recent_run<prior_run*.6
     near_term=monday<=today+dt.timedelta(days=3)
     deload=week_index>0 and week_index%4==3
-    reduced=returning or (near_term and (draft['mode']=='recovery' or bad or consistency_drop)) or deload
+    reduced=returning or (near_term and (bad or (not keep and (draft['mode']=='recovery' or consistency_drop)))) or deload
     if reduced:easy=max(15,easy-5);quality=max(20,quality-5);third=10;bike=max(20,bike-10)
     def b(title,items):return {'title':title,'items':items}
     def s(title,sports,minutes,groups,purpose,**extra):
@@ -327,7 +328,7 @@ def configure(draft,state,monday,now,decode):
             if not any(x['effort']>=6 for x in item.get('segments',[])):continue
             legs=any(d<=today and 0<=(date-d).days<=1 for d in leg_dates)
             hard=any(0<=(date-d).days<=1 for d in hard_cardio)
-            if not (legs or hard):continue
+            if not (hard or (legs and not keep)):continue
             if any(d==date and a.get('sport') in item['sports'] for a,d,_ in rows):continue
             reason='Pierna reciente' if legs else 'Pulso medio al nivel del umbral registrado'
             for seg in item['segments']:

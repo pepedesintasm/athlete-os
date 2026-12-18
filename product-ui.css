@@ -544,3 +544,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 .sport-edit .sport-fields input{min-width:0;font-size:16px}
 .sport-edit button{margin-top:8px}
 @media(max-width:520px){.sport-fields,.sport-insight section{grid-template-columns:repeat(2,minmax(0,1fr))}.sport-insight section>div{padding:12px}.sport-insight section>div:last-child:nth-child(odd){grid-column:1/-1}.sport-insight strong{font-size:19px}.sport-edit .sport-fields label{grid-template-rows:1fr auto}.sport-edit button{width:100%}}
+.zNav{display:flex;gap:4px;padding:5px;border-radius:18px;background:#091319;margin:0 auto 20px;max-width:580px;grid-column:1/-1}
+.zNav button,.zSave{flex:1;min-width:0;border:0;border-radius:14px;background:transparent;color:#bfd0d9;padding:14px 4px;font:600 clamp(12px,2vw,15px) system-ui;cursor:pointer}
+.zNav button[aria-pressed=true],.zSave{color:#152613;background:#cefa87}
+.zSave{padding-inline:16px}
+#zoneCard{margin-bottom:20px;background:radial-gradient(ellipse at top right,#173937,transparent 65%),#101c24}
+.zRow{display:grid;grid-template-columns:1.15fr 1fr 1fr;align-items:center;text-align:center;padding:17px 0;border-bottom:1px solid #ffffff16;font-size:clamp(12px,2vw,18px);font-variant-numeric:tabular-nums}
+.zRow div{text-align:left;color:var(--zc)}
+.zRow b{display:inline-block;background:color-mix(in srgb,var(--zc) 13%,transparent);padding:8px;border-radius:10px}
+.zRow small,#zoneCard p{color:#b4c9cf;line-height:1.65}
+#heart summary{cursor:pointer;padding:14px 0;color:#cbef99}
+@media(max-width:570px){#zoneCard{padding:12px}.zRow b{display:block;width:fit-content;margin-bottom:4px}.zRow small{font-size:10px}.zRow{grid-template-columns:.85fr 1fr 1.15fr}}
+.prediction-section:not([data-view="0"]) :is(.forecast-top,.forecast-splits),.prediction-section:not([data-view="1"]) .forecast-race,.prediction-section:not([data-view="2"]) .forecast-distances,.prediction-section[data-view="1"] .forecast-method,.prediction-section[data-view="2"] #sport-goals{display:none!important}
+.prediction-section[data-view="0"] #sport-goals section>.raceGoal,.prediction-section[data-view="1"] #sport-goals section>.tenGoal,.prediction-section[data-view="1"] #sport-goals p{display:none!important}
