@@ -443,7 +443,7 @@ function athleteSignals(rows,today,profile={}){
    v.innerHTML='<header><h2>Objetivos de competición</h2><button>Perfil deportivo</button></header><section>'+
    (demonstrated?tile('10 km · histórico',fmt(demonstrated),'Equivalente por tiempo total'):'')+
    (bestRecent?tile('10 km · referencia reciente',fmt(bestRecent),'Mejor equivalente de 5–10 km · 84 días'):'')+
-   (ten?tile('10 km · objetivo',fmt(potential),fmt(ten)+'/km'+(demonstrated?' · '+Math.abs(Math.round(demonstrated-potential))+' s '+(demonstrated>potential?'por recortar':'de margen'):'')):'')+
+   (ten?tile('10 km · objetivo',fmt(potential),fmt(ten)+'/km'+(demonstrated?' · Frente al histórico · '+Math.abs(Math.round(demonstrated-potential))+' s '+(demonstrated>potential?'por recortar':'de margen'):'')):'')+
    (a&&z&&speed>0&&Number.isFinite(cfg.trans)?tile('4 · 20 · 4 · objetivo',fmt(4*(a+z)+72000/speed+cfg.trans),fmt(a)+' / '+speed+' km/h / '+fmt(z)+' · '+cfg.trans+' s de cambios'):'')+
    (s.paired.length?tile('Tras la bici',fmt(s.paired[0].pace)+'/km','Última transición posible'):'')+'</section>';
    if(ten&&demonstrated){
@@ -515,7 +515,7 @@ function renderOutdoorZones(){
 function renderBenchmark(card,cfg){
  const now=new Date(),date=n=>{const d=new Date(now);d.setDate(d.getDate()+n);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
  const sat=date(6-now.getDay()),sun=date(7-now.getDay());
- if(!cfg.enabled||now.getDay()===0||[sat,sun].some(k=>cfg.unavailable?.includes(k)||DATA.activities.some(a=>String(a.date).startsWith(k)))||sun>=JSON.parse(localStorage.athleteGoalsV1).date)return;
+ if(!cfg.enabled||now.getDay()===0||[sat,sun].some(k=>cfg.unavailable?.includes(k)||DATA.activities.some(a=>String(a.date).startsWith(k)))||sun>=JSON.parse(localStorage.getItem('athleteGoalsV1')||'{}').date)return;
  const key='athleteTrainingOverridesV1',read=k=>JSON.parse(localStorage.getItem(k)||'{}');
  if(read(key)[sun]?.title==='Test exterior · 5 km')return;
  card.insertAdjacentHTML('beforeend','<details><summary>Preparar test de 5 km</summary><p>Sustituye el sábado '+sat.slice(8)+' por 25 min de bici suave y el domingo '+sun.slice(8)+' por un test exterior. Sirve para contrastar tu 10 km. No mide directamente el umbral.</p><button class="zSave">Programar ambos días</button><p role="status"></p></details>');
@@ -531,7 +531,7 @@ function renderBenchmark(card,cfg){
    }
    set(sat,'Bici suave · exterior','Ride','Terreno llano y conversación cómoda. Sin cambios fuertes.',[['Calentamiento',5,2],['Pedaleo',15,3],['Vuelta a la calma',5,2]]);
    set(sun,'Test exterior · 5 km','Run','Circuito llano y banda de pecho. Graba los 5 km como actividad aparte. Primer km controlado, tres a esfuerzo firme y último progresivo si vas bien. Manda la distancia, los 24 min son orientativos. Si aparece dolor, para.',[['Calentamiento',12,2],...Array.from({length:3},()=>[['Progresivo',.25,6],['Suave',.75,2]]).flat(),['Primer km',5,7],['Km 2–4',14.5,8],['Último km',4.5,9],['Vuelta a la calma',8,2]]);
-   localStorage.setItem(hist,JSON.stringify(chat));localStorage.setItem(key,JSON.stringify(o));await window.flushAthleteStateSync();await loadTrainingServerPlan();b.textContent='Test programado'
+   localStorage.setItem(hist,JSON.stringify(chat.slice(-24)));localStorage.setItem(key,JSON.stringify(o));await window.flushAthleteStateSync();await loadTrainingServerPlan();b.textContent='Test programado'
   }catch{b.nextElementSibling.textContent='No se pudo confirmar el guardado. Revisa el plan.'}
  }
 }
