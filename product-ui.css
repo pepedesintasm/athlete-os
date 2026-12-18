@@ -607,3 +607,34 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #predictions .forecast-distances article:nth-child(2){border-color:#ae95ff;background:linear-gradient(145deg,#322a4d,#121e29)}
 #predictions .forecast-distances article:last-child{border-color:#ffa780;background:linear-gradient(145deg,#402c2c,#121e29)}
 @media(max-width:540px){.zMeter{width:27%}.zoneFocus span{font-size:12px}#predictions .forecast-legs span{font-size:11px}#predictions #sport-goals header{display:flex;flex-wrap:wrap}.fScale div{font-size:12px}}
+#predictions .prediction-section{grid-template-columns:minmax(0,1fr);max-width:1120px;margin:20px auto}
+#predictions .zNav{width:100%;box-sizing:border-box;display:grid;grid-template-columns:1fr 1fr 1.22fr;max-width:650px;margin-bottom:4px;border:1px solid #344750;gap:3px}
+#predictions .zNav button{box-sizing:border-box;width:100%;padding:13px 1px;line-height:1.35;height:auto;white-space:normal;overflow-wrap:anywhere;letter-spacing:0;font-size:clamp(12px,2.7vw,15px);transition:background .22s}
+#predictions .forecast-top{grid-template-columns:minmax(0,1fr)}
+#predictions .forecast-hero{padding:clamp(18px,4vw,48px);text-align:center}
+#predictions .forecast-hero svg{right:-35%;width:82%;opacity:.58}
+#predictions .forecast-time{margin:8px 0;font-size:clamp(60px,10vw,112px)}
+#predictions .forecast-hero>p{margin-top:7px}
+.timeTrio,.raceTarget{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.timeTrio{margin-top:32px}
+.timeTrio>*{--t:#cafa8d;display:grid;gap:6px;min-width:0;padding:22px 6px;border-radius:20px;border:1px solid color-mix(in srgb,var(--t) 25%,transparent);background:linear-gradient(145deg,color-mix(in srgb,var(--t) 10%,#102028),#0b171edb);font:inherit;text-align:center;color:#fff}
+.timeTrio>:nth-child(2){--t:#ffcc87}
+.timeTrio>:last-child{--t:#85dfff}
+.timeTrio button{cursor:pointer}
+.timeTrio button:hover{border-color:var(--t)}
+#predictions .timeTrio small,.timeTrio b{color:var(--t)}
+.timeTrio strong{font-size:clamp(23px,3vw,44px);line-height:1.2;letter-spacing:-.04em}
+.timeTrio span{color:#bed0d0;font-size:13px}
+.raceTarget{background:#ffffff07;border:1px solid #ffffff15;padding:16px;border-radius:16px;text-align:center;color:#cbd8e4}
+#predictions .raceTarget small{grid-column:1/-1;color:#d9fdac;font-size:14px}
+#predictions .greeting{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.profileForecast{font:600 14px system-ui;cursor:pointer;background:#172b30;color:#d9ffab;border:1px solid #4b6765;border-radius:30px;padding:9px 16px;display:flex;align-items:center;gap:9px}
+.profileForecast span{font-size:23px}
+.sport-edit .sport-fields h3{grid-column:1/-1;margin:14px 0 0;color:#ccfa91;font-size:16px;border-top:1px solid #ffffff1a;padding-top:16px}
+#predictions .forecast-distances article{position:relative;overflow:hidden;isolation:isolate;--t:#69fddb}
+#predictions .forecast-distances article:nth-child(2){--t:#c3a9ff}
+#predictions .forecast-distances article:last-child{--t:#ffb390}
+#predictions .forecast-distances article b{color:var(--t)}
+.routeGlyph{position:absolute;z-index:-1;right:-84px;top:-75px;width:210px;height:176px;border-radius:50%;transform:rotate(-30deg);background:repeating-radial-gradient(ellipse,transparent 0 10px,var(--t) 11px 12px);opacity:.19}
+@media(max-width:650px){.timeTrio{gap:6px;margin-top:20px}#predictions .forecast-hero{padding:18px 10px}.timeTrio>*{padding:13px 2px;border-radius:12px}.timeTrio strong{font-size:clamp(16px,5vw,25px)}#predictions .timeTrio small{font-size:10px;letter-spacing:0}.timeTrio b,.timeTrio span{font-size:11px}.raceTarget{font-size:12px;gap:6px;padding:10px 3px}}
+@media(max-width:365px){.timeTrio{grid-template-columns:1fr}.timeTrio>*{grid-template-columns:repeat(3,1fr);align-items:center}.timeTrio span{grid-column:1/-1}}

@@ -218,16 +218,10 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const page=document.getElementById('predictions'),host=page.querySelector('.prediction-section');
   page.querySelector('.greeting p').textContent='Elige una distancia para ver tu estimación y las sesiones de referencia.';
   const date=x=>esc(dateLabel(x.a.date.slice(0,10)));
-  const latest=m.runs.slice().sort((x,y)=>x.age-y.age)[0];
-  const evidence=(label,value,detail,x)=>`<button type="button" class="forecast-source" data-run-index="${x.a.sourceIndex}"><small>${label} ↗</small><strong>${value}</strong><span>${detail} · ${date(x)}</span></button>`;
-  const fast=s?.windows.fast||[],mean=fast.length?fast.reduce((n,x)=>n+x.pace,0)/fast.length:0;
   const cfg10=goal()?.hybrid?.athlete||{},pace10=/^[2-9]:[0-5]\d$/.test(cfg10.ten)?Number(cfg10.ten[0])*60+Number(cfg10.ten.slice(2)):300;
   const gap=Math.round(m.estimate)-pace10*10;
   const changes=Number.isFinite(cfg10.trans)?cfg10.trans:120;
   const band=(seconds,u)=>clock(seconds*(1-u))+' – '+clock(seconds*(1+u));
-  const km28=m.recentRuns.reduce((n,x)=>n+Number(x.a.distance_km),0);
-  const related=m.eligible.filter(x=>x.a.distance_km>=8&&x.age<=42);
-  const check=m.stale?'Falta una carrera reciente para actualizar la estimación.':r?.km>=9.9&&r.km<=10.2?'La referencia cubre prácticamente los 10 km.':!related.length?'Un 5 km continuo a esfuerzo de competición ayudaría a afinar el pronóstico.':'La proyección parte de otra distancia. Un 10 km reciente daría una referencia más directa.';
   const cards=[['5 km',5],['Media maratón',21.0975],['Maratón',42.195]];
   const cutoff=new Date();cutoff.setDate(cutoff.getDate()-56);
   const rides=DATA.activities.filter(a=>a.sport==='Ride'&&isExterior(a)&&a.distance_km>=15&&a.moving_s>0)
@@ -252,25 +246,13 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
     <svg aria-hidden="true" viewBox="0 0 360 360">${Array.from({length:7},(_,i)=>`<rect x="${10+i*12}" y="${10+i*12}" width="${340-24*i}" height="${340-24*i}" rx="${140-i*12}" fill="none" stroke="currentColor" stroke-width="2"/>`).join('')}<path d="M10 183h72" stroke="currentColor" stroke-width="6"/></svg>
     <small>10 KM · ${m.stale?'REFERENCIA HISTÓRICA':'TIEMPO ESTIMADO'}</small>
     ${r?`<div class="forecast-time">${clock(m.estimate)}</div><b>${clock(m.estimate/10)} min/km</b><p>Rango orientativo · ${band(m.estimate,m.uncertainty)}</p>
-    <div class="forecast-goal"><span>Objetivo · ${clock(pace10*10)} · ${clock(pace10)}/km</span><strong>${gap>0?clock(gap)+' por recortar':gap===0?'En el límite':clock(-gap)+' de margen'}</strong></div>
-    <p>${' '} ${check}</p>`:'<h2>Falta una referencia continua</h2><p>Sincroniza una carrera de al menos 3 km sin pausas largas.</p>'}
+    <div class="timeTrio"></div>`:'<h2>Falta una referencia continua</h2><p>Sincroniza una carrera de al menos 3 km sin pausas largas.</p>'}
    </article>
-   <div class="forecast-evidence">
-    ${r?evidence(r.source+' · base del cálculo',fmt1(r.km)+' km en '+clock(r.seconds),clock(r.seconds/r.km)+' /km',r):''}
-    ${h?evidence('Mejor 10 km equivalente',clock(h.equivalent),Number(h.a.distance_km).toLocaleString('es-ES')+' km · '+clock(h.equivalent/10)+' /km',h):''}
-    ${s?evidence('Velocidad reciente',fast.length+' × 3 min · '+clock(mean)+'/km','Tramos rápidos detectados',s):''}
-    <div class="forecast-volume"><b>${fmt1(km28)} km</b> · ${m.recentRuns.length} carreras en 28 días · ${m.frequency}/4 semanas</div>
-   </div>
   </div>
-  ${s?`<details class="forecast-splits"><summary>Ver ritmos de los tramos rápidos · ${date(s)}</summary><div>${fast.map(v=>`<span>Min ${Math.round((v.t-180)/60)}<b>${clock(v.pace)}/km</b></span>`).join('')}</div><p>Ventanas de 3 minutos detectadas en las muestras. Pueden diferir de las vueltas del reloj. El cálculo de 10 km conserva las recuperaciones.</p></details>`:''}
-  ${r?`<div class="forecast-distances">${cards.map(([name,km])=>{const v=m.estimate*Math.pow(km/10,1.06),long=km>Math.max(r.km,...m.eligible.map(x=>x.a.distance_km))*1.5;return `<article><small>${name}</small><strong>${clock(v)}</strong><b>${clock(v/km)} /km</b><span>${long?'Extrapolación larga':'Orientativo'} · ${band(v,m.uncertainty+(long?.08:0))}</span></article>`}).join('')}</div>`:''}
+  ${r?`<div class="forecast-distances">${cards.map(([name,km])=>{const v=m.estimate*Math.pow(km/10,1.06),long=km>Math.max(r.km,...m.eligible.map(x=>x.a.distance_km))*1.5;return `<article><div class="routeGlyph" aria-hidden="true"></div><small>${name}</small><strong>${clock(v)}</strong><b>${clock(v/km)} /km</b><span>${long?'Extrapolación larga':'Orientativo'} · ${band(v,m.uncertainty+(long?.08:0))}</span></article>`}).join('')}</div>`:'<article class="forecast-distances">Falta una carrera de referencia.</article>'}
   <article class="forecast-race"><div><small>DUATLÓN SPRINT ${/^\d{4}-\d{2}-\d{2}$/.test(race)?' · '+esc(dateLabel(race)):''}</small><strong>${r&&bike?clock(legs.reduce((n,l)=>n+l[1],changes)):'Sin referencia suficiente'}</strong></div>
   ${r&&bike?`<div class="forecast-legs">${legs.map(([label,secs],i)=>`<span>${i===1?'Bici':i===0?'Carrera 1':'Carrera 2'} · ${label}<b>${clock(secs)}</b></span>`).join('')}</div>`:''}
-  <p>${bike?'Bici · '+median.toFixed(1)+' km/h · mediana de '+speeds.length+' salidas de al menos 15 km '+(useRecent?'en 56 días':'del histórico')+'. ':''}Supuestos · ${clock(changes)} min en cambios y ${calibrated?'un ajuste de '+Math.round((lastLeg-firstLeg)/4)+' s/km según transiciones comparables (0–45 s/km)':'5 % extra tras la bici hasta reunir tres transiciones comparables'}. Sin corregir por desnivel, viento ni grupo.</p></article>
-  <details class="forecast-method"><summary>Cómo se calcula · ${m.runs.length} carreras analizadas</summary>
-  <p>${latest?'Última carrera · '+date(latest)+'. ':''}Comparamos carreras continuas de al menos 3 km y tramos de 5 o 10 km de las últimas 12 semanas. Usamos el tiempo transcurrido, incluidas las recuperaciones. Descartamos sesiones con más del 10 % de pausa respecto al tiempo en movimiento.</p>
-  <p>Para comparar distancias multiplicamos el tiempo por (distancia objetivo / distancia recorrida) elevado a 1,06. Priorizamos tiempos rápidos y recientes. La distancia, el pulso respecto a tus carreras y la estabilidad de la cadencia ayudan a elegir entre resultados cercanos.</p>
-  <p>${m.runs.filter(x=>x.hr).length} con pulso · ${m.runs.filter(x=>x.cadence).length} con cadencia · ${m.runs.filter(x=>x.sampled).length} con ritmo por tramos. El índice de forma incluye otros deportes y no se convierte directamente en segundos. La marca histórica se muestra aparte. El rango refleja dispersión, frecuencia y cobertura de sensores. Es orientativo, sin validación estadística.</p></details>`;
+  <p>${bike?'Bici · '+median.toFixed(1)+' km/h · mediana de '+speeds.length+' salidas de al menos 15 km '+(useRecent?'en 56 días':'del histórico')+'. ':''}Supuestos · ${clock(changes)} min en cambios y ${calibrated?'un ajuste de '+Math.round((lastLeg-firstLeg)/4)+' s/km según transiciones comparables (0–45 s/km)':'5 % extra tras la bici hasta reunir tres transiciones comparables'}. Sin corregir por desnivel, viento ni grupo.</p></article>`;
   host.insertAdjacentHTML('afterbegin','<div class="zNav"><button>10 km</button><button>Duatlón</button><button>Distancias</button></div>');
   const raceBox=host.querySelector('.forecast-race'),hero=host.querySelector('.forecast-hero');
   const fold=(node,title)=>{
@@ -278,15 +260,11 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
    const box=document.createElement('details');box.className='fFold';box.innerHTML='<summary>'+title+'</summary>';node.before(box);box.append(node)
   };
   fold(raceBox.querySelector('p'),'Supuestos de carrera');
-  if(r){
-   fold(hero.querySelector('.forecast-goal + p'),'Cómo afinar tu marca');
-   const scale=document.createElement('div');scale.className='fScale';
-   const marks=[['Meta',pace10*10],['Estimación',m.estimate]];
-   if(h)marks.push(['Histórico',h.equivalent]);
-   const values=marks.map(x=>x[1]),lo=Math.min(...values),span=Math.max(...values)-lo||1;
-   scale.innerHTML=marks.sort((a,b)=>a[1]-b[1]).map(([label,time])=>'<div>'+label+'<i style="--w:'+(100*lo/time)+'%"></i><b>'+clock(time)+'</b></div>').join('');
-   hero.querySelector('.forecast-goal').before(scale);
-   hero.querySelector('.forecast-goal span').textContent='Meta · '+clock(pace10)+'/km';
+  const trio=hero.querySelector('.timeTrio');
+  if(trio){
+   const times=[['Meta',pace10*10,'Objetivo'],['Histórico',h?.equivalent,h?date(h):'Sin marca'],['Estimación',m.estimate,gap>0?clock(gap)+' por recortar':gap===0?'En meta':clock(-gap)+' de margen']];
+   trio.innerHTML=times.map(([label,value,note],i)=>'<'+(i===1&&h?'button type="button"':'div')+'><small>'+label+'</small><strong>'+(value?clock(value):'—')+'</strong><b>'+(value?clock(value/10)+'/km':'')+'</b><span>'+note+(i===1&&h?' ↗':'')+'</span></'+(i===1&&h?'button':'div')+'>').join('');
+   if(h)trio.querySelector('button').onclick=()=>{navTo('activities');showActivity(h.a.sourceIndex)};
   }
   if(r&&bike){
    const strip=document.createElement('div');strip.className='legStrip';
@@ -297,7 +275,6 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const tabs=host.querySelectorAll('.zNav button');
   tabs.forEach((b,i)=>b.onclick=()=>{host.dataset.view=i;tabs.forEach(x=>x.setAttribute('aria-pressed',x===b))});
   tabs[Number(host.dataset.view)||0].click();
-  host.querySelectorAll('[data-run-index]').forEach(btn=>btn.onclick=()=>{const a=DATA.activities[Number(btn.dataset.runIndex)];if(a?.sport==='Run'){navTo('activities');showActivity(Number(btn.dataset.runIndex))}});
  };
  function renderPaceHistory(){
   let host=document.getElementById('pace-history');if(!host){host=document.createElement('article');host.id='pace-history';host.className='card pace-history';document.getElementById('heart').appendChild(host)}
@@ -397,6 +374,9 @@ function athleteSignals(rows,today,profile={}){
   const dlg=document.createElement('dialog');dlg.className='hybrid-settings sport-edit';
   dlg.innerHTML='<form><small>ATHLETE OS · MI CUENTA</small><h2>Perfil deportivo</h2><p>Campos opcionales. Deja vacíos los umbrales sin medir. Los objetivos se muestran aparte de las estimaciones.</p><div class="sport-fields">'+fields.map(([id,label,min,max])=>'<label>'+label+'<input name="'+id+'" '+(min==null?'placeholder="m:ss" pattern="[2-9]:[0-5][0-9]"':'type="number" step="'+(['sleep','weight','bike','vo'].includes(id)?'0.1':'1')+'" min="'+min+'" max="'+max+'"')+'></label>').join('')+'</div><p role="status"></p><button>Guardar perfil deportivo</button> <button type="button">Cancelar</button></form>';
   const form=dlg.querySelector('form'),old=profile();
+  for(const [id,title] of [['age','Tu cuerpo'],['rest','Pulso y rendimiento'],['Run','Umbrales medidos'],['first','Objetivos']]){
+   const tag=document.createElement('h3');tag.textContent=title;form.elements[id].parentElement.before(tag)
+  }
   form.querySelector('p[role]').insertAdjacentHTML('beforebegin','<label style="grid-column:1/-1"><input style="width:auto" type="checkbox" name="keepIntensity"> Mantener intensidad tras fuerza o esfuerzo alto</label>');
   form.elements.keepIntensity.checked=!!old.keepIntensity;
   for(const [id] of fields)form.elements[id].value=old[id]??'';
@@ -456,28 +436,17 @@ function athleteSignals(rows,today,profile={}){
   document.getElementById('sport-insight')?.remove();document.getElementById('fitness-load')?.before(box);
   const target=document.querySelector('#predictions .forecast-race');
   if(target){
-   document.getElementById('sport-goals')?.remove();
-   const a=parse(cfg.first),z=parse(cfg.last),ten=parse(cfg.ten),speed=Number(cfg.bike);
-   const demonstrated=w.rows.filter(y=>y.a.sport==='Run'&&y.a.distance_km>=10&&y.a.distance_km<=10.2&&y.a.elapsed_s>0).map(y=>y.a.elapsed_s*10/y.a.distance_km).sort((a,b)=>a-b)[0];
-   const potential=ten?ten*10:null;
-   const bestRecent=w.rows.filter(y=>w.today-y.d<=84&&y.a.sport==='Run'&&y.a.distance_km>=4.95&&y.a.distance_km<=10.2&&y.a.elapsed_s>0&&y.a.elapsed_s<=y.a.moving_s*1.1).map(y=>y.a.elapsed_s*Math.pow(10/y.a.distance_km,1.06)).filter(n=>n>1500).sort((a,b)=>a-b)[0];
-   const v=document.createElement('article');v.id='sport-goals';v.className='card sport-insight';
-   v.innerHTML='<header><h2>Objetivos de competición</h2><button>Perfil deportivo</button></header><section>'+
-   (demonstrated?tile('10 km · histórico',fmt(demonstrated),'Equivalente por tiempo total'):'')+
-   (bestRecent?tile('10 km · referencia reciente',fmt(bestRecent),'Mejor equivalente de 5–10 km · 84 días'):'')+
-   (ten?tile('10 km · objetivo',fmt(potential),fmt(ten)+'/km'+(demonstrated?' · Frente al histórico · '+Math.abs(Math.round(demonstrated-potential))+' s '+(demonstrated>potential?'por recortar':'de margen'):'')):'')+
-   (a&&z&&speed>0&&Number.isFinite(cfg.trans)?tile('4 · 20 · 4 · objetivo',fmt(4*(a+z)+72000/speed+cfg.trans),fmt(a)+' / '+speed+' km/h / '+fmt(z)+' · '+cfg.trans+' s de cambios'):'')+
-   (s.paired.length?tile('Tras la bici',fmt(s.paired[0].pace)+'/km','Última transición posible'):'')+'</section>';
-   if(ten&&demonstrated){
-    const advice=document.createElement('p');
-    const attempts=w.rows.filter(y=>w.today-y.d<=56&&y.a.sport==='Run'&&y.a.distance_km>=10&&y.a.distance_km<=10.2&&y.a.elapsed_s>0&&y.a.elapsed_s/y.a.distance_km<=ten);
-    advice.textContent=attempts.length>=2?'Has alcanzado el ritmo objetivo en dos pruebas recientes. Revisa tu meta.':attempts.length?'Ya tienes una referencia reciente a ritmo objetivo. Confírmala en otro 10 km.':'Objetivo por validar. Una carrera continua de 5 o 10 km aportará una referencia más fiable que las series.';
-    v.append(advice);
+   const a=parse(cfg.first),z=parse(cfg.last),speed=Number(cfg.bike);
+   target.querySelector('.raceTarget')?.remove();
+   if(a&&z&&speed>0&&Number.isFinite(cfg.trans)){
+    const row=document.createElement('div');row.className='raceTarget';
+    row.innerHTML='<small>Meta · '+fmt(4*(a+z)+72000/speed+cfg.trans)+'</small><span>'+fmt(a)+'/km</span><span>'+speed+' km/h</span><span>'+fmt(z)+'/km</span>';
+    target.querySelector('details').before(row)
    }
-   for(const el of v.querySelectorAll('section>div'))el.className=el.textContent.startsWith('10 km')?'tenGoal':'raceGoal';v.querySelector('button').onclick=edit;
-   const more=document.createElement('details');more.innerHTML='<summary>Comparar objetivos</summary>';
-   for(const node of v.querySelectorAll('section,p'))more.append(node);
-   v.querySelector('h2').replaceWith(more);target.after(v);
+   const head=document.querySelector('#predictions .greeting');
+   if(!head.querySelector('.profileForecast')){
+    const button=document.createElement('button');button.className='profileForecast';button.innerHTML='<span aria-hidden="true">◎</span> Perfil deportivo';button.onclick=edit;head.append(button)
+   }
   }
  }
  const nav=window.navTo;
