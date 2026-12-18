@@ -557,3 +557,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 @media(max-width:570px){#zoneCard{padding:12px}.zRow b{display:block;width:fit-content;margin-bottom:4px}.zRow small{font-size:10px}.zRow{grid-template-columns:.85fr 1fr 1.15fr}}
 .prediction-section:not([data-view="0"]) :is(.forecast-top,.forecast-splits),.prediction-section:not([data-view="1"]) .forecast-race,.prediction-section:not([data-view="2"]) .forecast-distances,.prediction-section[data-view="1"] .forecast-method,.prediction-section[data-view="2"] #sport-goals{display:none!important}
 .prediction-section[data-view="0"] #sport-goals section>.raceGoal,.prediction-section[data-view="1"] #sport-goals section>.tenGoal,.prediction-section[data-view="1"] #sport-goals p{display:none!important}
+#heart #zoneCard,#heart>details.card{padding:clamp(16px,3vw,38px)!important;box-sizing:border-box;min-width:0}
+#heart>details.card{padding-block:8px!important}
+#zoneCard .zRow{border:0;border-radius:14px;padding:14px clamp(8px,1.6vw,24px);margin:5px 0;background:linear-gradient(100deg,color-mix(in srgb,var(--zc,transparent) 9%,transparent),#ffffff04)}
+#zoneCard .zRow small:first-child{text-align:left}
+#zoneCard .zRow b{margin-right:8px;text-align:center;min-width:38px}
+#zoneCard .zRow strong{white-space:nowrap;font-weight:600}
+.zRefs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0 8px}
+.zRefs div{background:#07141a80;border:1px solid #ffffff14;border-radius:16px;padding:18px;color:#a6bbc5;font-size:13px;overflow-wrap:anywhere}
+.zRefs b{display:block;color:#effaf8;margin:7px 0;font-size:clamp(17px,2vw,24px)}
+.zRefs small{letter-spacing:.09em;color:#93dacf}
+#heart #zoneCard details{margin-top:12px}
+#heart #zoneCard summary{padding-bottom:4px}
+@media(max-width:570px){#heart #zoneCard{padding:12px!important}.zRefs div{padding:11px;font-size:11px}.zRefs{gap:6px}#zoneCard .zRow{padding:10px 4px;font-size:clamp(10px,3vw,13px)}#zoneCard .zRow b{padding:5px;margin:0 0 4px}#zoneCard .zRow small{font-size:9px;overflow-wrap:anywhere}}

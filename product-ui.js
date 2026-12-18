@@ -472,19 +472,27 @@ function isExterior(a){
  return !a.trainer&&!a.indoor&&!/indoor|cinta|rodillo|virtual|treadmill|spinning|est[aá]tica|zwift/i.test([a.name,a.title,a.strava_sport_type,a.sport_type,a.type].join(' '))&&activityHasGps(a)
 }
 function zoneReference(rows,sport,cfg,now){
- const run=sport==='Run',pool=[];
+ const run=sport==='Run',pool=[];let gps=0,total=0;
  for(const a of rows){
   const age=(now-Date.parse(String(a.date).slice(0,10)+'T00:00:00'))/86400000;
-  if(a.sport!==sport||!(age>=0&&age<365)||!isExterior(a))continue;
-  const time=+a.elapsed_s,km=+a.distance_km,v=km*3600/time;
-  if(!(time>=1800&&time<=5400&&a.moving_s>=time*.9&&a.moving_s<=time&&v>=(run?6:14)&&v<=(run?24:55)))continue;
+  if(a.sport!==sport||!(age>=0&&age<365))continue;
+  total++;
+  if(!isExterior(a))continue;
+  gps++;
+  const time=run?+a.elapsed_s:+a.moving_s,km=+a.distance_km,v=km*3600/time;
+  if(!(time>=(run?1800:1200)&&(!run||time<=5400)&&a.moving_s>=time*.9&&a.moving_s<=time&&v>=(run?6:14)&&v<=(run?24:55)))continue;
   pool.push({date:String(a.date).slice(0,10),km,v,hr:Number(a.avg_hr)})
  }
- const fast=pool.sort((a,b)=>b.v-a.v)[0],pulse=pool.filter(x=>x.hr>=100&&x.hr<=(cfg.max||220)).sort((a,b)=>b.hr-a.hr)[0];
- const fixed=Number(cfg[sport]),hr=fixed>=80&&fixed<=230?fixed:pulse?.hr;
- const cuts=hr?(run?[.85,.9,.95,1]:[.81,.9,.94,1]).map(f=>Math.ceil(f*hr)):null;
+ const top=list=>list[!run&&list.length>=3?1:0];
+ const fast=top(pool.sort((a,b)=>b.v-a.v)),valid=pool.filter(x=>x.hr>=100&&x.hr<=(cfg.max||220)),pulse=top(valid.sort((a,b)=>b.hr-a.hr));
+ const fixed=Number(cfg[sport]),manual=fixed>=80&&fixed<=230,rest=+cfg.rest,max=+cfg.max;
+ const reserve=run&&!manual&&rest>=25&&max<=240&&max-rest>=60;
+ const hr=manual?fixed:reserve?null:pulse?.hr;
+ const cuts=reserve?[.6,.7,.8,.9].map(f=>Math.round(rest+(max-rest)*f)):hr?(run?[.85,.9,.95,1]:[.81,.9,.94,1]).map(f=>Math.ceil(f*hr)):null;
  const speed=fast?(run?[1.29,1.14,1.06,1].map(f=>Math.round(3600/fast.v*f)):[.75,.85,.95,1.05].map(f=>Math.round(f*fast.v*10))):null;
- return {cuts,speed,fast,pulse:fixed===hr?null:pulse,hr,n:pool.length}
+ const easy=cuts?valid.filter(x=>x.hr>=cuts[0]&&x.hr<cuts[1]).map(x=>3600/x.v).sort((a,b)=>a-b):[];
+ const mid=Math.floor(easy.length/2);
+ return {cuts,speed,fast,pulse:manual||reserve?null:pulse,hr,n:pool.length,gps,total,reserve,rest,max,valid:valid.length,easy:easy.length>=3?Math.round((easy[mid]+easy[Math.floor((easy.length-1)/2)])/2):null,count:easy.length}
 }
 function renderOutdoorZones(){
  const root=document.querySelector('#heart');if(!root)return;
@@ -507,8 +515,9 @@ function renderOutdoorZones(){
  const ref=x=>x?x.km.toFixed(1)+' km · '+x.date.split('-').reverse().join('/'):'Sin datos';
  card.innerHTML='<div class="zNav"><button aria-pressed="'+run+'">Carrera</button><button aria-pressed="'+!run+'">Bici</button></div><div class="zRow"><small>INTENSIDAD</small><small>PULSO · ppm</small><small>'+(run?'RITMO · min/km':'VELOCIDAD · km/h')+'</small></div>'+
  ['Muy suave','Fácil','Sostenida','Fuerte','Muy fuerte'].map((name,i)=>'<div class="zRow" style="--zc:'+['#78bdff','#51dbc3','#c6f672','#ffc66e','#ff7796'][i]+'"><div><b>Z'+(i+1)+'</b> '+name+'</div><strong>'+range(z.cuts,i,true)+'</strong><strong>'+range(z.speed,i,false)+'</strong></div>').join('')+
- '<p>Referencia de pulso · '+(z.hr?Math.round(z.hr)+' ppm · '+(z.pulse?ref(z.pulse):'Umbral del perfil'):'Faltan datos')+'<br>Mejor media · '+(z.fast?fmt(Math.round(run?3600/z.fast.v:z.fast.v*10))+(run?' /km':' km/h')+' · '+ref(z.fast):'Faltan datos')+'</p>'+
- '<details><summary>Cómo se estima · '+z.n+' sesiones GPS</summary><p>Últimos 365 días, de 30 a 90 min y hasta un 10 % de pausa. Sin umbral en tu perfil usamos la media de pulso más alta como aproximación. Cortes al '+(run?'85, 90, 95 y 100':'81, 90, 94 y 100')+' %. La otra columna usa '+(run?'129, 114, 106 y 100 % del ritmo':'75, 85, 95 y 105 % de la velocidad')+' de la salida más rápida. Son referencias independientes. El terreno y el viento influyen. No equivalen a una prueba de laboratorio.</p></details>';
+ '<div class="zRefs"><div><small>PULSO · '+(z.reserve?'RESERVA':z.pulse?'ESTIMADO':'PERFIL')+'</small><b>'+(z.reserve?z.rest+' → '+z.max+' ppm':z.hr?Math.round(z.hr)+' ppm':'Sin referencia')+'</b>'+(z.reserve?'Reposo aproximado y máximo registrado':z.pulse?ref(z.pulse):z.hr?'Umbral del perfil':'Faltan datos')+'</div>'+
+ '<div><small>'+(run?'RODAJE FÁCIL':'VELOCIDAD DE REFERENCIA')+'</small><b>'+(run?(z.easy?fmt(z.easy)+'/km':/^[2-9]:[0-5]\d$/.test(cfg.valdebebas?.easy)?cfg.valdebebas.easy+'/km':'Ritmo de conversación'):z.fast?fmt(Math.round(z.fast.v*10))+' km/h':'Sin referencia')+'</b>'+(run?(z.easy?'Mediana de '+z.count+' carreras con pulso medio en Z2':'Prioriza hablar con comodidad'):ref(z.fast))+'</div></div>'+
+ '<details><summary>Cómo se estima · '+z.n+' de '+z.gps+' salidas GPS</summary><p>Últimos 365 días · '+z.total+' registros de este deporte, '+z.gps+' exteriores con GPS, '+z.n+' con duración y velocidad válidas, '+z.valid+' de ellas con pulso válido. '+(run?'De 30 a 90 min, hasta un 10 % de pausa y 6–24 km/h.':'Desde 20 min en movimiento y 14–55 km/h, incluidas rutas largas. Para pulso y velocidad usamos por separado la segunda media más alta si hay al menos tres registros válidos, o la máxima con menos datos.')+'</p><p>'+(z.reserve?'Bandas provisionales al 60, 70, 80 y 90 % de la reserva (máximo menos reposo), sumando el reposo.':('Cortes al '+(run?'85, 90, 95 y 100':'81, 90, 94 y 100')+' % del '+(z.pulse?'pulso medio de referencia.':'umbral del perfil.')))+' '+(run?'Ritmo orientativo al 129, 114, 106 y 100 % del ritmo de la carrera más rápida ('+(z.fast?ref(z.fast):'sin datos')+').':'Velocidad al 75, 85, 95 y 105 % de la referencia. Viento, grupo y terreno influyen.')+' Las columnas son independientes. No son umbrales medidos.</p></details>';
  card.querySelectorAll('.zNav button').forEach((b,i)=>b.onclick=()=>{card.dataset.sport=i?'Ride':'Run';renderOutdoorZones()});
  renderBenchmark(card,cfg)
 }
