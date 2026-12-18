@@ -306,6 +306,11 @@ function athleteSignals(rows,today,profile={}){
  const recent=rows.filter(x=>today-x.d<84&&today>=x.d).sort((x,y)=>y.d-x.d||Number(y.a.start_epoch||0)-Number(x.a.start_epoch||0));
  const pace=a=>a.moving_s/a.distance_km;
  const runs=recent.filter(({a})=>a.sport==='Run'&&a.distance_km>=2&&pace(a)>=160&&pace(a)<720);
+ const intervals=new Set(runs.filter(({a,n})=>{
+  const label=[a.name,a.description,n?.description].join(' ');
+  if(/serie[s]?\b|interval|fartlek|repetici|\d+\s*[x×]\s*\d/i.test(label))return true;
+  return a.samples?.length>=10&&a.samples.every(Array.isArray)&&measuredRunWindows(a).fast.length>=3;
+ }).map(x=>x.a));
  const bins=[[],[],[]],paired=[],changes=[];
  for(const {a} of runs){
   const pts=Array.isArray(a.samples)?a.samples:[];
@@ -319,8 +324,9 @@ function athleteSignals(rows,today,profile={}){
    const grade=(y[2]-x[2])/m;
    if(Math.abs(grade)<=.15)bins[grade<-.02?0:grade>.02?2:1].push(t*1000/m);
   }
+  if(intervals.has(a)||a.elapsed_s>a.moving_s*1.1)continue;
   const ride=recent.find(({a:b})=>b.sport==='Ride'&&b.moving_s>=900&&b.start_epoch>0&&a.start_epoch>0&&b.elapsed_s>0&&a.start_epoch-b.start_epoch-b.elapsed_s>=0&&a.start_epoch-b.start_epoch-b.elapsed_s<=900);
-  const control=runs.filter(({a:b})=>b!==a&&a.avg_hr>0&&b.avg_hr>0&&Math.abs(a.avg_hr-b.avg_hr)<=5&&Math.abs(b.distance_km/a.distance_km-1)<=.35&&a.elevation_m!=null&&b.elevation_m!=null&&Math.abs(a.elevation_m/a.distance_km-b.elevation_m/b.distance_km)<=5&&!!a.summary_polyline===!!b.summary_polyline&&b.start_epoch>0&&!recent.some(({a:c})=>c.sport==='Ride'&&c.start_epoch>0&&c.elapsed_s>0&&Math.abs(b.start_epoch-c.start_epoch-c.elapsed_s)<=900));
+  const control=runs.filter(({a:b})=>b!==a&&!intervals.has(b)&&!(b.elapsed_s>b.moving_s*1.1)&&a.avg_hr>0&&b.avg_hr>0&&Math.abs(a.avg_hr-b.avg_hr)<=5&&Math.abs(b.distance_km/a.distance_km-1)<=.35&&a.elevation_m!=null&&b.elevation_m!=null&&Math.abs(a.elevation_m/a.distance_km-b.elevation_m/b.distance_km)<=5&&!!a.summary_polyline===!!b.summary_polyline&&b.start_epoch>0&&!recent.some(({a:c})=>c.sport==='Ride'&&c.start_epoch>0&&c.elapsed_s>0&&Math.abs(b.start_epoch-c.start_epoch-c.elapsed_s)<=900));
   if(ride){
    const ref=median(control.map(x=>pace(x.a)));
    paired.push({pace:pace(a),delta:control.length>=2?pace(a)-ref:null});
@@ -400,11 +406,11 @@ function athleteSignals(rows,today,profile={}){
   }
   box.innerHTML='<header><h2>Tu respuesta al entrenamiento</h2><button>Perfil deportivo</button></header><p>'+ (x?({Run:'Carrera',Ride:'Bici','Weight Training':'Fuerza'}[x.a.sport]||'Actividad')+' · '+String(x.a.date).slice(0,10).replace(/[^0-9-]/g,'')+' · '+Math.round(x.minutes)+' min · '+(x.rpe?Number(x.rpe)+'/10':'Sin valorar')+' · ':'')+feedback+'</p><section>'+
    s.loads.map((l,i)=>tile(i?'Fuerza · 7 días':'Carrera + bici · 7 días',l.points+' pts',(l.base==null?'Sin base':'Media previa '+l.base)+' · '+l.hard+' intensas · '+l.missing+' sin valorar'+(i?strength:''))).join('')+
-   tile('A pulso similar',c?signed(c.pace-c.base):'Sin pareja',c?fmt(c.pace)+'/km · '+Math.round(c.hr)+' ppm frente a '+c.count+' carreras previas':'Faltan carreras comparables')+
+   tile('A pulso similar',c?signed(c.pace-c.base):'Sin pareja',c?c.date.replace(/[^0-9-]/g,'')+' · '+fmt(c.pace)+'/km · '+Math.round(c.hr)+' ppm frente a '+c.count+' carreras previas':'Faltan carreras comparables')+
    tile('Carrera tras bici',s.delta==null?'Sin comparar':signed(s.delta),s.paired.length+' posibles transiciones · 84 días')+
    '</section><details><summary>Terreno, umbrales y método</summary><section>'+s.terrain.map((v,i)=>tile(['Bajada','Llano','Subida'][i],v?fmt(v)+'/km':'—','Mediana por tramos')).join('')+'</section><p>'+
    ['Run','Ride'].map((k,i)=>(i?'Bici':'Carrera')+' · '+(cfg[k]?Number(cfg[k])+' ppm · '+(s.above[k]==null?'sin muestras':s.above[k]+' min al umbral o por encima en 7 días'):'umbral pendiente')).join('<br>')+
-   '</p><p>Carga por duración y esfuerzo, no fatiga medida. Comparamos 84 días, ±5 ppm, distancia similar y desnivel por km parecido. Una transición requiere empezar a correr en los 15 min tras pedalear. Los segundos positivos indican más tiempo por km. Terreno por pendiente ±2 %, mínimo 10 tramos con altitud.</p></details>';
+   '</p><p>Carga por duración y esfuerzo, no fatiga medida. Para comparar ritmos descartamos series detectadas y pausas largas. Comparamos 84 días, ±5 ppm, distancia similar y desnivel por km parecido. Una transición requiere empezar a correr en los 15 min tras pedalear. Los segundos positivos indican más tiempo por km. Terreno por pendiente ±2 %, mínimo 10 tramos con altitud.</p></details>';
   if(goals().hybrid?.valdebebas&&Number(cfg.strength)>=3){
    const guide=document.createElement('details');
    guide.innerHTML='<summary>Fuerza · cómo combinarla con el plan</summary><p>Dos sesiones de torso y una de pierna. Separa la pierna de series y transiciones exigentes. Si persisten las agujetas, registra las sensaciones antes de entrenar.</p><section>'+
@@ -424,9 +430,11 @@ function athleteSignals(rows,today,profile={}){
    const a=parse(cfg.first),z=parse(cfg.last),ten=parse(cfg.ten),speed=Number(cfg.bike);
    const demonstrated=w.rows.filter(y=>y.a.sport==='Run'&&y.a.distance_km>=10&&y.a.distance_km<=10.2&&y.a.elapsed_s>0).map(y=>y.a.elapsed_s*10/y.a.distance_km).sort((a,b)=>a-b)[0];
    const potential=ten?ten*10:null;
+   const bestRecent=w.rows.filter(y=>w.today-y.d<=84&&y.a.sport==='Run'&&y.a.distance_km>=4.95&&y.a.distance_km<=10.2&&y.a.elapsed_s>0&&y.a.elapsed_s<=y.a.moving_s*1.1).map(y=>y.a.elapsed_s*Math.pow(10/y.a.distance_km,1.06)).filter(n=>n>1500).sort((a,b)=>a-b)[0];
    const v=document.createElement('article');v.id='sport-goals';v.className='card sport-insight';
    v.innerHTML='<header><h2>Objetivos de competición</h2><button>Perfil deportivo</button></header><section>'+
    (demonstrated?tile('10 km · histórico',fmt(demonstrated),'Equivalente por tiempo total'):'')+
+   (bestRecent?tile('10 km · referencia reciente',fmt(bestRecent),'Mejor equivalente de 5–10 km · 84 días'):'')+
    (ten?tile('10 km · objetivo',fmt(potential),fmt(ten)+'/km'+(demonstrated?' · '+Math.abs(Math.round(demonstrated-potential))+' s '+(demonstrated>potential?'por recortar':'de margen'):'')):'')+
    (a&&z&&speed>0&&Number.isFinite(cfg.trans)?tile('4 · 20 · 4 · objetivo',fmt(4*(a+z)+72000/speed+cfg.trans),fmt(a)+' / '+speed+' km/h / '+fmt(z)+' · '+cfg.trans+' s de cambios'):'')+
    (s.paired.length?tile('Tras la bici',fmt(s.paired[0].pace)+'/km','Última transición posible'):'')+'</section>';
