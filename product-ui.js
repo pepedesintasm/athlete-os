@@ -272,6 +272,28 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   <p>Para comparar distancias multiplicamos el tiempo por (distancia objetivo / distancia recorrida) elevado a 1,06. Priorizamos tiempos rápidos y recientes. La distancia, el pulso respecto a tus carreras y la estabilidad de la cadencia ayudan a elegir entre resultados cercanos.</p>
   <p>${m.runs.filter(x=>x.hr).length} con pulso · ${m.runs.filter(x=>x.cadence).length} con cadencia · ${m.runs.filter(x=>x.sampled).length} con ritmo por tramos. El índice de forma incluye otros deportes y no se convierte directamente en segundos. La marca histórica se muestra aparte. El rango refleja dispersión, frecuencia y cobertura de sensores. Es orientativo, sin validación estadística.</p></details>`;
   host.insertAdjacentHTML('afterbegin','<div class="zNav"><button>10 km</button><button>Duatlón</button><button>Distancias</button></div>');
+  const raceBox=host.querySelector('.forecast-race'),hero=host.querySelector('.forecast-hero');
+  const fold=(node,title)=>{
+   if(!node)return;
+   const box=document.createElement('details');box.className='fFold';box.innerHTML='<summary>'+title+'</summary>';node.before(box);box.append(node)
+  };
+  fold(raceBox.querySelector('p'),'Supuestos de carrera');
+  if(r){
+   fold(hero.querySelector('.forecast-goal + p'),'Cómo afinar tu marca');
+   const scale=document.createElement('div');scale.className='fScale';
+   const marks=[['Meta',pace10*10],['Estimación',m.estimate]];
+   if(h)marks.push(['Histórico',h.equivalent]);
+   const values=marks.map(x=>x[1]),lo=Math.min(...values),span=Math.max(...values)-lo||1;
+   scale.innerHTML=marks.sort((a,b)=>a[1]-b[1]).map(([label,time])=>'<div>'+label+'<i style="--w:'+(100*lo/time)+'%"></i><b>'+clock(time)+'</b></div>').join('');
+   hero.querySelector('.forecast-goal').before(scale);
+   hero.querySelector('.forecast-goal span').textContent='Meta · '+clock(pace10)+'/km';
+  }
+  if(r&&bike){
+   const strip=document.createElement('div');strip.className='legStrip';
+   legs.forEach(([,secs],i)=>{const el=document.createElement('i');el.style.flex=String(secs);strip.append(el);
+    raceBox.querySelectorAll('.forecast-legs span')[i].append(i===1?median.toFixed(1)+' km/h':clock(secs/4)+'/km')});
+   raceBox.querySelector('.forecast-legs').before(strip)
+  }
   const tabs=host.querySelectorAll('.zNav button');
   tabs.forEach((b,i)=>b.onclick=()=>{host.dataset.view=i;tabs.forEach(x=>x.setAttribute('aria-pressed',x===b))});
   tabs[Number(host.dataset.view)||0].click();
@@ -452,7 +474,10 @@ function athleteSignals(rows,today,profile={}){
     advice.textContent=attempts.length>=2?'Has alcanzado el ritmo objetivo en dos pruebas recientes. Revisa tu meta.':attempts.length?'Ya tienes una referencia reciente a ritmo objetivo. Confírmala en otro 10 km.':'Objetivo por validar. Una carrera continua de 5 o 10 km aportará una referencia más fiable que las series.';
     v.append(advice);
    }
-   for(const el of v.querySelectorAll('section>div'))el.className=el.textContent.startsWith('10 km')?'tenGoal':'raceGoal';v.querySelector('button').onclick=edit;target.after(v);
+   for(const el of v.querySelectorAll('section>div'))el.className=el.textContent.startsWith('10 km')?'tenGoal':'raceGoal';v.querySelector('button').onclick=edit;
+   const more=document.createElement('details');more.innerHTML='<summary>Comparar objetivos</summary>';
+   for(const node of v.querySelectorAll('section,p'))more.append(node);
+   v.querySelector('h2').replaceWith(more);target.after(v);
   }
  }
  const nav=window.navTo;
@@ -519,8 +544,22 @@ function renderOutdoorZones(){
  '<div><small>'+(run?'RODAJE FÁCIL':'VELOCIDAD DE REFERENCIA')+'</small><b>'+(run?(z.easy?fmt(z.easy)+'/km':/^[2-9]:[0-5]\d$/.test(cfg.valdebebas?.easy)?cfg.valdebebas.easy+'/km':'Ritmo de conversación'):z.fast?fmt(Math.round(z.fast.v*10))+' km/h':'Sin referencia')+'</b>'+(run?(z.easy?'Mediana de '+z.count+' carreras con pulso medio en Z2':'Prioriza hablar con comodidad'):ref(z.fast))+'</div></div>'+
  '<details><summary>Cómo se estima · '+z.n+' de '+z.gps+' salidas GPS</summary><p>Últimos 365 días · '+z.total+' registros de este deporte, '+z.gps+' exteriores con GPS, '+z.n+' con duración y velocidad válidas, '+z.valid+' de ellas con pulso válido. '+(run?'De 30 a 90 min, hasta un 10 % de pausa y 6–24 km/h.':'Desde 20 min en movimiento y 14–55 km/h, incluidas rutas largas. Para pulso y velocidad usamos por separado la segunda media más alta si hay al menos tres registros válidos, o la máxima con menos datos.')+'</p><p>'+(z.reserve?'Bandas provisionales al 60, 70, 80 y 90 % de la reserva (máximo menos reposo), sumando el reposo.':('Cortes al '+(run?'85, 90, 95 y 100':'81, 90, 94 y 100')+' % del '+(z.pulse?'pulso medio de referencia.':'umbral del perfil.')))+' '+(run?'Ritmo orientativo al 129, 114, 106 y 100 % del ritmo de la carrera más rápida ('+(z.fast?ref(z.fast):'sin datos')+').':'Velocidad al 75, 85, 95 y 105 % de la referencia. Viento, grupo y terreno influyen.')+' Las columnas son independientes. No son umbrales medidos.</p></details>';
  card.querySelectorAll('.zNav button').forEach((b,i)=>b.onclick=()=>{card.dataset.sport=i?'Ride':'Run';renderOutdoorZones()});
+ const refs=card.querySelector('.zRefs'),method=card.querySelector('details');
+ method.append(refs);
+ const rows=[...card.querySelectorAll('.zRow')].slice(1);
+ const visual=document.createElement('div');visual.className='zoneFocus';card.querySelector('.zNav').after(visual);
+ const hints=['Recupera sin forzar','Conversación cómoda','Frases cortas','Esfuerzo exigente','Intervalos intensos'];
+ function select(i){
+  const row=rows[i],c=row.querySelectorAll('strong');
+  rows.forEach((item,j)=>item.setAttribute('aria-pressed',i===j));
+  visual.style.setProperty('--tone',row.style.getPropertyValue('--zc'));
+  visual.innerHTML='<div><small>Z'+(i+1)+' · '+hints[i]+'</small><strong>'+c[0].textContent+' <em>ppm</em></strong><span>'+c[1].textContent+(run?' min/km':' km/h')+'</span></div><div class="zMeter" aria-hidden="true">'+rows.map((r,j)=>'<i style="--level:'+j+';--shade:'+r.style.getPropertyValue('--zc')+';opacity:'+(j===i?1:.24)+'"></i>').join('')+'</div>';
+  if(i===1&&run)visual.querySelector('span').textContent=refs.lastElementChild.querySelector('b').textContent+' · guía fácil';
+ }
+ rows.forEach((row,i)=>{row.tabIndex=0;row.setAttribute('role','button');row.onclick=()=>select(i);row.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();select(i)}}});
+ select(1);
  if(!run&&z.gps<z.total){
-  card.insertAdjacentHTML('beforeend','<button class="zSave">Revisar GPS con Strava</button><p role="status"></p>');
+  method.insertAdjacentHTML('beforeend','<button class="zSave">Revisar GPS con Strava</button><p role="status"></p>');
   const button=card.querySelector('.zSave'),rows=DATA.activities;
   button.onclick=async()=>{
    button.disabled=true;button.textContent='Comprobando rutas…';
@@ -539,7 +578,7 @@ function renderOutdoorZones(){
     const merged={...saved,...updates};
     localStorage.setItem('athleteStravaActivitySummariesV1',JSON.stringify(merged));cachedStravaActivitySummaries=merged;
     await window.flushAthleteStateSync();renderOutdoorZones();
-    card.querySelector('.zRefs').insertAdjacentHTML('afterend','<p>GPS confirmado en '+Object.keys(updates).length+' sesiones adicionales. Sin importar actividades.</p>')
+    card.querySelector('.zoneFocus').insertAdjacentHTML('afterend','<p>GPS confirmado en '+Object.keys(updates).length+' sesiones adicionales. Sin importar actividades.</p>')
    }catch{button.disabled=false;button.textContent='Revisar GPS con Strava';button.nextElementSibling.textContent='No se pudo completar la revisión. Comprueba tu conexión con Strava.'}
   }
  }
@@ -550,20 +589,28 @@ function renderBenchmark(card,cfg){
  const sat=date(6-now.getDay()),sun=date(7-now.getDay());
  if(!cfg.enabled||now.getDay()===0||[sat,sun].some(k=>cfg.unavailable?.includes(k)||DATA.activities.some(a=>String(a.date).startsWith(k)))||sun>=JSON.parse(localStorage.getItem('athleteGoalsV1')||'{}').date)return;
  const key='athleteTrainingOverridesV1',read=k=>JSON.parse(localStorage.getItem(k)||'{}');
- if(read(key)[sun]?.title==='Test exterior · 5 km')return;
+ const current=read(key)[sun]?.title;
+ if(current==='Umbral · 30 min'){card.insertAdjacentHTML('beforeend','<p>✓ Domingo '+sun.slice(8)+' · Test de umbral programado</p>');return}
+ if(current==='Test exterior · 5 km'){
+  card.insertAdjacentHTML('beforeend','<details><summary>Test de umbral · 30 min</summary><p>Sustituye el test de 5 km del domingo '+sun.slice(8)+'. Mantiene el sábado intacto.</p><button class="zSave">Cambiar a 30 min</button><p role="status"></p></details>');
+ }else
  card.insertAdjacentHTML('beforeend','<details><summary>Preparar test de 5 km</summary><p>Sustituye el sábado '+sat.slice(8)+' por 25 min de bici suave y el domingo '+sun.slice(8)+' por un test exterior. Sirve para contrastar tu 10 km. No mide directamente el umbral.</p><button class="zSave">Programar ambos días</button><p role="status"></p></details>');
- const b=card.querySelector('.zSave');
+ const b=card.querySelector('details:last-child .zSave');
  b.onclick=async()=>{
   b.disabled=true;
   const o=read(key),hist='athleteTrainingChatV1',chat=JSON.parse(localStorage.getItem(hist)||'[]');
   try{
-   chat.push({role:'assistant',text:'Fin de semana de test de 5 km',beforePlan:JSON.parse(JSON.stringify(o))});
+   chat.push({role:'assistant',text:current==='Test exterior · 5 km'?'Test de umbral':'Fin de semana de test de 5 km',beforePlan:JSON.parse(JSON.stringify(o))});
    function set(k,title,sport,purpose,parts){
     const segments=parts.map(([label,minutes,effort])=>({label,minutes,effort})),m=segments.reduce((s,x)=>s+x.minutes,0);
     o[k]={key:k,day:k===sat?'Sábado':'Domingo',title,type:sport.toLowerCase(),sports:[sport],duration:m+' min',planned_minutes:m,purpose,adjusted:true,groups:[{title,items:segments.map(x=>[x.label,x.minutes+' min · esfuerzo '+x.effort+'/10'])}],segments,exercises:[],tags:[]}
    }
+   if(current==='Test exterior · 5 km'){
+    set(sun,'Umbral · 30 min','Run','Llano, banda de pecho y autolap desactivado. Tras calentar, inicia una actividad independiente de 30 min al máximo esfuerzo uniforme sostenible. Pulsa LAP en el minuto 10. Mantén el esfuerzo al pasar el km 5. Guarda al minuto 30 y trota suave. Usa el pulso medio de la segunda vuelta en Perfil deportivo → Umbral carrera. Aplaza si no estás recuperado.',[['Calentamiento',12,2],...Array.from({length:3},()=>[['Progresivo',.25,6],['Suave',.75,2]]).flat(),['Test · inicio controlado',10,8],['LAP · mantener esfuerzo',20,8],['Vuelta a la calma',8,2]]);
+   }else{
    set(sat,'Bici suave · exterior','Ride','Terreno llano y conversación cómoda. Sin cambios fuertes.',[['Calentamiento',5,2],['Pedaleo',15,3],['Vuelta a la calma',5,2]]);
    set(sun,'Test exterior · 5 km','Run','Circuito llano y banda de pecho. Graba los 5 km como actividad aparte. Primer km controlado, tres a esfuerzo firme y último progresivo si vas bien. Manda la distancia, los 24 min son orientativos. Si aparece dolor, para.',[['Calentamiento',12,2],...Array.from({length:3},()=>[['Progresivo',.25,6],['Suave',.75,2]]).flat(),['Primer km',5,7],['Km 2–4',14.5,8],['Último km',4.5,9],['Vuelta a la calma',8,2]]);
+   }
    localStorage.setItem(hist,JSON.stringify(chat.slice(-24)));localStorage.setItem(key,JSON.stringify(o));await window.flushAthleteStateSync();await loadTrainingServerPlan();b.textContent='Test programado'
   }catch{b.nextElementSibling.textContent='No se pudo confirmar el guardado. Revisa el plan.'}
  }

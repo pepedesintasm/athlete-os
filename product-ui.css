@@ -570,3 +570,40 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 #heart #zoneCard details{margin-top:12px}
 #heart #zoneCard summary{padding-bottom:4px}
 @media(max-width:570px){#heart #zoneCard{padding:12px!important}.zRefs div{padding:11px;font-size:11px}.zRefs{gap:6px}#zoneCard .zRow{padding:10px 4px;font-size:clamp(10px,3vw,13px)}#zoneCard .zRow b{padding:5px;margin:0 0 4px}#zoneCard .zRow small{font-size:9px;overflow-wrap:anywhere}}
+#heart .greeting p,#predictions .greeting p{display:none}
+.zoneFocus{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:clamp(16px,3vw,34px);border:1px solid color-mix(in srgb,var(--tone) 35%,transparent);border-radius:22px;background:radial-gradient(ellipse at 86% 110%,color-mix(in srgb,var(--tone) 22%,transparent),transparent 65%),#0b1821;margin-bottom:12px}
+.zoneFocus small,.zoneFocus em{font-style:normal;color:var(--tone);font-size:clamp(12px,1.3vw,16px)}
+.zoneFocus strong{display:block;font-size:clamp(25px,4vw,60px);letter-spacing:-.05em;line-height:1.2;margin:7px 0}
+.zoneFocus em{letter-spacing:0}
+.zoneFocus span{color:#c4d5dc;font-size:14px}
+.zMeter{width:37%;display:flex;gap:5%;align-items:end;height:clamp(68px,9vw,125px)}
+.zMeter i{background:linear-gradient(var(--shade),color-mix(in srgb,var(--shade) 35%,transparent));border-radius:8px;flex:1;height:calc(24% + var(--level)*19%);transition:opacity .25s}
+#zoneCard .zRow[role]{cursor:pointer;border:1px solid transparent;transition:background .2s}
+#zoneCard .zRow:is([aria-pressed=true],:hover)[role]{border-color:var(--zc);background:color-mix(in srgb,var(--zc) 10%,#10202a)}
+#zoneCard .zRow[aria-pressed=true] strong{color:var(--zc)}
+#zoneCard .zRow{padding-block:9px}
+#predictions .prediction-section .fFold,#predictions #sport-goals details{border:none;background:none;padding:10px 0;grid-column:1/-1}
+#predictions summary{cursor:pointer;color:#c5ddd9;font-size:14px}
+#predictions details[open] summary{margin-bottom:14px}
+#predictions #sport-goals header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}
+#predictions #sport-goals details[open]{grid-row:2}
+#predictions #sport-goals button{grid-column:2;grid-row:1}
+.fScale{margin:24px 0;display:grid;gap:12px}
+.fScale div{display:grid;align-items:center;grid-template-columns:6em 1fr 4em;gap:10px;font-size:13px;font-variant-numeric:tabular-nums}
+.fScale b{text-align:right}
+.fScale i{height:8px;border-radius:20px;background:#ffffff12;overflow:hidden}
+.fScale i:after{content:'';display:block;width:var(--w);height:100%;border-radius:20px;background:linear-gradient(90deg,#45c9be,#cefb90)}
+#predictions .prediction-section .forecast-race{grid-template-columns:minmax(0,1fr);background:radial-gradient(ellipse at 92% 20%,#442756,transparent 58%),#152636;border-color:#554969}
+#predictions .forecast-race strong{font-size:clamp(42px,6vw,82px);letter-spacing:-.06em}
+.legStrip{display:flex;gap:5px;height:13px}
+.legStrip i{border-radius:10px;background:#ff829e}
+.legStrip i:nth-child(2){background:#fee26b}
+.legStrip i:last-child{background:#a99aff}
+#predictions .forecast-legs span{color:#c6d6e0;gap:9px;padding:clamp(7px,2vw,24px)}
+#predictions .forecast-legs b{font-size:clamp(16px,2.4vw,34px);color:#ff829e}
+#predictions .forecast-legs span:nth-child(2) b{color:#fee26b}
+#predictions .forecast-legs span:last-child b{color:#c4afff}
+#predictions .forecast-distances article{border-top:3px solid #6bdacd;background:linear-gradient(145deg,#16393b,#121e29)}
+#predictions .forecast-distances article:nth-child(2){border-color:#ae95ff;background:linear-gradient(145deg,#322a4d,#121e29)}
+#predictions .forecast-distances article:last-child{border-color:#ffa780;background:linear-gradient(145deg,#402c2c,#121e29)}
+@media(max-width:540px){.zMeter{width:27%}.zoneFocus span{font-size:12px}#predictions .forecast-legs span{font-size:11px}#predictions #sport-goals header{display:flex;flex-wrap:wrap}.fScale div{font-size:12px}}
