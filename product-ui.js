@@ -519,6 +519,30 @@ function renderOutdoorZones(){
  '<div><small>'+(run?'RODAJE FÁCIL':'VELOCIDAD DE REFERENCIA')+'</small><b>'+(run?(z.easy?fmt(z.easy)+'/km':/^[2-9]:[0-5]\d$/.test(cfg.valdebebas?.easy)?cfg.valdebebas.easy+'/km':'Ritmo de conversación'):z.fast?fmt(Math.round(z.fast.v*10))+' km/h':'Sin referencia')+'</b>'+(run?(z.easy?'Mediana de '+z.count+' carreras con pulso medio en Z2':'Prioriza hablar con comodidad'):ref(z.fast))+'</div></div>'+
  '<details><summary>Cómo se estima · '+z.n+' de '+z.gps+' salidas GPS</summary><p>Últimos 365 días · '+z.total+' registros de este deporte, '+z.gps+' exteriores con GPS, '+z.n+' con duración y velocidad válidas, '+z.valid+' de ellas con pulso válido. '+(run?'De 30 a 90 min, hasta un 10 % de pausa y 6–24 km/h.':'Desde 20 min en movimiento y 14–55 km/h, incluidas rutas largas. Para pulso y velocidad usamos por separado la segunda media más alta si hay al menos tres registros válidos, o la máxima con menos datos.')+'</p><p>'+(z.reserve?'Bandas provisionales al 60, 70, 80 y 90 % de la reserva (máximo menos reposo), sumando el reposo.':('Cortes al '+(run?'85, 90, 95 y 100':'81, 90, 94 y 100')+' % del '+(z.pulse?'pulso medio de referencia.':'umbral del perfil.')))+' '+(run?'Ritmo orientativo al 129, 114, 106 y 100 % del ritmo de la carrera más rápida ('+(z.fast?ref(z.fast):'sin datos')+').':'Velocidad al 75, 85, 95 y 105 % de la referencia. Viento, grupo y terreno influyen.')+' Las columnas son independientes. No son umbrales medidos.</p></details>';
  card.querySelectorAll('.zNav button').forEach((b,i)=>b.onclick=()=>{card.dataset.sport=i?'Ride':'Run';renderOutdoorZones()});
+ if(!run&&z.gps<z.total){
+  card.insertAdjacentHTML('beforeend','<button class="zSave">Revisar GPS con Strava</button><p role="status"></p>');
+  const button=card.querySelector('.zSave'),rows=DATA.activities;
+  button.onclick=async()=>{
+   button.disabled=true;button.textContent='Comprobando rutas…';
+   try{
+    const res=await fetch('/api/strava/activity-match?review=ride-gps'),data=await res.json();
+    if(!res.ok||!Array.isArray(data.rides))throw Error();
+    if(DATA.activities!==rows||!card.isConnected)return;
+    const saved=readStravaActivitySummaries(),updates={};
+    for(const a of rows){
+     if(a.sport!=='Ride'||activityHasGps(a))continue;
+     const found=data.rides.filter(r=>a.strava_id?String(a.strava_id)===r.strava_id:
+       String(a.date).slice(0,10)===r.date.slice(0,10)&&Math.abs(a.moving_s-r.moving_s)<=120&&Math.abs(a.distance_km-r.distance_km)<=Math.max(.25,r.distance_km*.015));
+     if(found.length!==1)continue;
+     updates[activityNoteKey(a)]={...saved[activityNoteKey(a)],strava_id:found[0].strava_id,has_gps:true,resolved:true,checked_at:Date.now()};
+    }
+    const merged={...saved,...updates};
+    localStorage.setItem('athleteStravaActivitySummariesV1',JSON.stringify(merged));cachedStravaActivitySummaries=merged;
+    await window.flushAthleteStateSync();renderOutdoorZones();
+    card.querySelector('.zRefs').insertAdjacentHTML('afterend','<p>GPS confirmado en '+Object.keys(updates).length+' sesiones adicionales. Sin importar actividades.</p>')
+   }catch{button.disabled=false;button.textContent='Revisar GPS con Strava';button.nextElementSibling.textContent='No se pudo completar la revisión. Comprueba tu conexión con Strava.'}
+  }
+ }
  renderBenchmark(card,cfg)
 }
 function renderBenchmark(card,cfg){

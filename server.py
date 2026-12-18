@@ -660,6 +660,21 @@ class Handler(BaseHTTPRequestHandler):
         try:
             access = ensure_access_token(email)
             if url.path == "/api/strava/activity-match":
+                if parse_qs(url.query).get("review")==["ride-gps"]:
+                    rides=[]
+                    for page in range(1,6):
+                        query=urlencode({"after":int(time.time())-366*86400,"page":page,"per_page":200})
+                        rows=request_json(f"https://www.strava.com/api/v3/athlete/activities?{query}", headers={"Authorization": f"Bearer {access}"})
+                        if not isinstance(rows,list):raise ValueError("No se pudo leer el calendario.")
+                        for row in rows:
+                            if row.get("trainer") or "virtual" in str(row.get("sport_type")).lower():continue
+                            if not (row.get("map") or {}).get("summary_polyline") and not row.get("start_latlng"):continue
+                            a=normalize_activity(row)
+                            if a["sport"]=="Ride":
+                                rides.append({k:a[k] for k in ("date","strava_id","distance_km","moving_s")})
+                        if len(rows)<200:break
+                    self.send_json(200,{"rides":rides})
+                    return
                 self.match_activity(access, parse_qs(url.query))
             else:
                 activity_id = url.path.split("/")[-2]
