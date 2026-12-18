@@ -524,3 +524,23 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 @media(max-width:1150px){#predictions .prediction-section .forecast-source{grid-template-columns:1fr}}
 @media(max-width:850px){.forecast-top,#predictions .prediction-section .forecast-race{grid-template-columns:minmax(0,1fr)}.forecast-legs{gap:5px}.forecast-legs span{padding:10px 6px;font-size:11px}.forecast-legs b{font-size:16px}}
 @media(max-width:620px){.forecast-distances{grid-template-columns:minmax(0,1fr);gap:8px}#predictions .forecast-distances article{display:grid;align-items:center;grid-template-columns:1fr auto;padding:15px 18px}.forecast-distances strong{grid-row:1/3;grid-column:2;margin:0}.forecast-distances span{grid-column:1/-1;margin-top:4px}.forecast-goal{font-size:13px}.forecast-hero svg{top:-5%}}
+
+/* Athlete review */
+.sport-insight.card{margin:16px 0;padding:clamp(16px,2.4vw,28px);background:radial-gradient(ellipse at 100% 0,#21434177,transparent 58%),#101c24;border:1px solid #335358;border-radius:22px;min-width:0}
+.sport-insight header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.sport-insight h2,.sport-edit h2{margin:0;font-size:clamp(20px,2vw,28px);letter-spacing:-.04em}
+.sport-insight p,.sport-edit p{font-size:14px;line-height:1.55;color:#bfd0d3;margin:14px 0}
+.sport-insight section,.sport-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin-top:12px}
+.sport-insight section>div{background:#071418aa;border:1px solid #2a414b;display:grid;gap:7px;align-content:start;padding:16px;border-radius:16px;overflow-wrap:anywhere}
+.sport-insight small,.sport-edit small{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#a6c5cc}
+.sport-insight strong{font-size:clamp(20px,2vw,30px);letter-spacing:-.04em;color:#90e6ce}
+.sport-insight section>div:nth-child(2) strong{color:#8ac8ff}
+.sport-insight span{color:#b4c8ce;font-size:13px;line-height:1.5}
+.sport-insight summary{cursor:pointer;padding:15px 0 0;font-size:14px;color:#ceefaa}
+.sport-insight button,.sport-profile-link,.sport-edit button{background:#21392f;color:#d7ffa0;border:1px solid #49634d;padding:11px 16px;min-height:44px;font-weight:650;border-radius:14px;cursor:pointer}
+.profile-card .sport-profile-link{width:100%;margin:12px 0}
+.sport-edit::backdrop{background:#03090dc9;backdrop-filter:blur(6px)}
+.sport-edit .sport-fields label{margin:0;min-width:0}
+.sport-edit .sport-fields input{min-width:0;font-size:16px}
+.sport-edit button{margin-top:8px}
+@media(max-width:520px){.sport-fields,.sport-insight section{grid-template-columns:repeat(2,minmax(0,1fr))}.sport-insight section>div{padding:12px}.sport-insight section>div:last-child:nth-child(odd){grid-column:1/-1}.sport-insight strong{font-size:19px}.sport-edit .sport-fields label{grid-template-rows:1fr auto}.sport-edit button{width:100%}}

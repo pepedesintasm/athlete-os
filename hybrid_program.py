@@ -304,6 +304,40 @@ def configure(draft,state,monday,now,decode):
                 item['purpose']=f"En llano, alrededor de {pace(ref('easy'))}/km si puedes conversar. Afloja en subida o con piernas cargadas."
             elif item['sports']==['Ride'] and item.get('indoor'):
                 item['purpose']+=' Anota vatios medios y esfuerzo en la misma bici para comparar.'
+    # Protect only imminent demanding sessions. Do not shift missed load to later days.
+    athlete=cfg.get('athlete')
+    if isinstance(athlete,dict) and athlete and phase in ('base','specific','taper','race'):
+        leg_dates=set()
+        hard_cardio=set()
+        for a,d,minutes in rows:
+            if not today-dt.timedelta(days=2)<=d<=today:continue
+            if a.get('sport')=='Weight Training':
+                n=notes.get('strength:'+d.isoformat(),{}) if isinstance(notes,dict) else {}
+                if n.get('muscle')=='Pierna' and n.get('state') not in ('cancelled','skipped'):leg_dates.add(d)
+            elif a.get('sport') in ('Run','Ride'):
+                threshold=athlete.get(a['sport'])
+                if isinstance(threshold,(float,int)) and 80<=threshold<=230 and minutes>=15 and isinstance(a.get('avg_hr'),(float,int)) and a['avg_hr']>=threshold:hard_cardio.add(d)
+        for k,n in notes.items() if isinstance(notes,dict) else []:
+            if k.startswith('strength:') and isinstance(n,dict) and n.get('state')=='done' and n.get('muscle')=='Pierna':
+                try:leg_dates.add(dt.date.fromisoformat(k[9:]))
+                except ValueError:pass
+        for i,item in enumerate(sessions):
+            date=monday+dt.timedelta(days=i)
+            if date<today or date==race or item.get('unavailable'):continue
+            if not any(x['effort']>=6 for x in item.get('segments',[])):continue
+            legs=any(d<=today and 0<=(date-d).days<=1 for d in leg_dates)
+            hard=any(0<=(date-d).days<=1 for d in hard_cardio)
+            if not (legs or hard):continue
+            if any(d==date and a.get('sport') in item['sports'] for a,d,_ in rows):continue
+            reason='Pierna reciente' if legs else 'Pulso medio al nivel del umbral registrado'
+            for seg in item['segments']:
+                seg['effort']=min(3,seg['effort'])
+                seg.pop('pace',None)
+                if seg['effort']==3:seg['label']='Ritmo fácil'
+            item.update(title='Recuperación · '+('bici y carrera' if len(item['sports'])>1 else 'bici' if 'Ride' in item['sports'] else 'carrera'),
+                        purpose=reason+'. Mantén conversación cómoda. Acorta si sigues cargado.',
+                        groups=[b('Bici suave' if sport=='Ride' else 'Carrera suave', [[x['label'],f"{x['minutes']:g} min · esfuerzo {x['effort']}/10"] for x in item['segments'] if x.get('sport',sport)==sport]) for sport in item['sports']])
+            draft['week_focus']=reason+' · intensidad reducida'
     names=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo']
     plans={}
     for i,p in enumerate(sessions):
