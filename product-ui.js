@@ -404,16 +404,6 @@ function athleteSignals(rows,today,profile={}){
   const keys=new Set(w.recentRows.filter(x=>x.a.sport==='Weight Training').map(x=>String(x.a.date).slice(0,10)));
   for(const [k,n] of Object.entries(w.notes))if(k.startsWith('strength:')&&n?.state==='done'&&w.today-w.day(n.date)>=0&&w.today-w.day(n.date)<7)keys.add(n.date);
   const strength=Number(cfg.strength)>0?' · '+keys.size+'/'+Number(cfg.strength)+' días de fuerza':'';
-  const review=x&&x.rpe>=8?'Intensidad alta':x&&x.rpe?'Esfuerzo registrado':'Valora el esfuerzo';
-  const home=document.getElementById('product-home');
-  const log=localStorage.getItem('athleteStravaSyncLogV1');
-  let sync;try{sync=JSON.parse(log)}catch{}
-  if(home&&sync?.ok&&(sync.added||sync.recovered)&&Date.now()-sync.at<86400000&&x){
-   let link=document.getElementById('sport-review-link');
-   if(!link){link=document.createElement('button');link.type='button';link.className='sport-profile-link';link.id='sport-review-link';home.prepend(link)}
-   link.textContent='Última sesión · '+Math.round(x.minutes)+' min · '+review+' →';
-   link.onclick=()=>{navTo('fitness');document.getElementById('sport-insight')?.scrollIntoView({block:'center'})};
-  }
   box.innerHTML='<header><h2>Tu respuesta al entrenamiento</h2><button>Perfil deportivo</button></header><p>'+ (x?({Run:'Carrera',Ride:'Bici','Weight Training':'Fuerza'}[x.a.sport]||'Actividad')+' · '+String(x.a.date).slice(0,10).replace(/[^0-9-]/g,'')+' · '+Math.round(x.minutes)+' min · '+(x.rpe?Number(x.rpe)+'/10':'Sin valorar')+' · ':'')+feedback+'</p><section>'+
    s.loads.map((l,i)=>tile(i?'Fuerza · 7 días':'Carrera + bici · 7 días',l.points+' pts',(l.base==null?'Sin base':'Media previa '+l.base)+' · '+l.hard+' intensas · '+l.missing+' sin valorar'+(i?strength:''))).join('')+
    tile('A pulso similar',c?signed(c.pace-c.base):'Sin pareja',c?c.date.replace(/[^0-9-]/g,'')+' · '+fmt(c.pace)+'/km · '+Math.round(c.hr)+' ppm frente a '+c.count+' carreras previas':'Faltan carreras comparables')+
