@@ -571,8 +571,8 @@ function vitalReadiness(w,date,cfg){
   if(!(entry[k]>0))continue;
   const hist=Object.entries(w.notes).filter(([key,n])=>key.startsWith('well:')&&w.today>w.day(key.slice(5))&&w.today-w.day(key.slice(5))<=28&&n?.[k]>0).map(([,n])=>+n[k]).sort((a,b)=>a-b);
   if(hist.length<7)continue;
-  const base=hist[Math.floor(hist.length/2)],diff=entry[k]/base-1;
-  add(k==='hrv'?'VFC':'Pulso en reposo',k==='hrv'?(diff<-.15?-7:0):(diff>.1?-7:0),entry[k]+' frente a '+base+(k==='hrv'?' ms':' ppm'));
+  const base=hist[Math.floor(hist.length/2)],diff=Number(entry[k])/base-1;
+  add(k==='hrv'?'VFC':'Pulso en reposo',k==='hrv'?(diff<-.15?-7:0):(diff>.1?-7:0),Number(entry[k])+' frente a '+base+(k==='hrv'?' ms':' ppm'));
  }
  const score=factors.length?Math.min(100,Math.max(0,85+factors.reduce((a,f)=>a+f.n,0))):null;
  const confidence=factors.length>=5?'Alta':factors.length>=3?'Media':'Baja';
@@ -597,7 +597,7 @@ function vitalWindows(a){
 }
 function vitalDrift(a){
  const p=a.samples||[],end=p.at(-1)?.[0];
- if(!(end>=1800)||a.elapsed_s>a.moving_s*1.05||/series|interval|test|fartlek/i.test(a.name))return;
+ if(!(end>=1800)||a.elapsed_s>a.moving_s*1.05||/series|interval|test|fartlek|umbral/i.test([a.name,a.description].join(" ")))return;
  const blocks=[[0,0,0],[0,0,0]];
  for(let i=1;i<p.length;i++){
   const prev=p[i-1],cur=p[i];if(!prev||!cur)return;
@@ -615,8 +615,13 @@ function vitalEvolution(w){
  for(const {a,d} of rows){
   if(a.sport==='Ride'&&a.distance_km>=10&&a.moving_s>0&&isExterior(a))rides.push(a);
   if(a.sport!=='Run'||!isExterior(a))continue;
-  for(const [km,sec] of Object.entries(vitalWindows(a)))marks[km].push({sec,a,d});
-  if(/umbral|threshold/i.test([a.name,a.title].join(' '))&&Math.abs(a.elapsed_s-1800)<=60&&a.distance_km>0){
+  const windows=vitalWindows(a);
+  for(const km of [1,3,5,10]){
+   if(windows[km])marks[km].push({sec:windows[km],a,d});
+   else if(Math.abs(a.distance_km/km-1)<=.005&&(a.elapsed_s||a.moving_s)>km*150)
+    marks[km].push({sec:Number(a.elapsed_s||a.moving_s),a,d,full:true});
+  }
+  if(/umbral|threshold/i.test([a.name,a.title,a.description].join(' '))&&Math.abs(a.elapsed_s-1800)<=60&&a.distance_km>0){
    const pts=a.samples||[];let hr=0,n=0;
    for(let i=1;i<pts.length;i++){const p=pts[i-1],dt=pts[i]?.[0]-p?.[0];if(p?.[0]>=600&&p[0]<1800&&dt>0&&dt<=30&&p[3]>50&&p[3]<230){hr+=dt*p[3];n+=dt}}
    if(n>=1080)tests.push({a,hr:Math.round(hr/n),pace:a.elapsed_s/a.distance_km});
@@ -730,21 +735,21 @@ function vitalPanel(w,s,cfg,date,edit,refresh,fmt){
  <section class="vt-best"></section></div>
  <div class="vt-heading"><h2>Evolución del rendimiento</h2><button data-profile>Perfil deportivo ↗</button></div>
  <div class="vt-cards">${cards.join('')}</div>
- <details><summary>Qué se compara</summary><p>Solo aparecen comparaciones con registros suficientes. Para la transición buscamos una carrera iniciada hasta 15 min después de pedalear y al menos dos carreras similares sin bici. Para la deriva se requieren 30 min y pulso continuo. Las comparaciones dependen también del terreno y el clima.</p></details>
+ <details><summary>Qué se compara</summary><p>Las marcas usan tramos GPS o, si faltan muestras, sesiones completas a ±0,5 % de la distancia, señaladas con ≈. Solo aparecen comparaciones con registros suficientes. Para la transición buscamos una carrera iniciada hasta 15 min después de pedalear y al menos dos carreras similares sin bici. Para la deriva se requieren 30 min y pulso continuo. Las comparaciones dependen también del terreno y el clima.</p></details>
  ${cfg.strength>0?'<details><summary>Fuerza · '+new Set(w.recentRows.filter(r=>r.a.sport==='Weight Training').map(r=>r.d)).size+' días registrados en 7 días · objetivo '+Number(cfg.strength)+'</summary><p>Separa la pierna de series y transiciones exigentes. Registra las agujetas para revisar el esfuerzo previsto.</p></details>':''}
  <section class="vt-load"><small>CARGA · ÚLTIMOS 7 DÍAS</small><div class="vt-grid"><div><h2>${w.loadPoints} min equivalentes</h2>
  <span>${diff==null?'Sin referencia semanal suficiente':tag(diff,'%')+' frente a tu media de '+w.basePoints+' min equivalentes'}</span>
  <p>${Math.round(w.recentRows.reduce((n,r)=>n+r.minutes,0))} min reales · ${w.recentRows.filter(r=>r.rpe).length} de ${w.recentRows.length} sesiones con esfuerzo.</p>
  <details><summary>Cómo se calcula la carga</summary><p>Un minuto a esfuerzo 5/10 cuenta como uno. Multiplicamos la duración por esfuerzo ÷ 5, limitado a ×0,5–1,5. Si falta la valoración usamos ×1. Una sesión de 30 min a 9/10 suma 45 min equivalentes. Comparamos con las cuatro semanas anteriores. Más carga significa más trabajo, no necesariamente mejor forma.</p></details></div>
- <div><div class="vt-bars">${days.map((d,i)=>`<button data-index="${i}" aria-label="${new Date(d*86400000).toLocaleDateString('es-ES',{timeZone:'UTC'})}"><b>${Math.round(bars[i])}</b><i style="height:${Math.max(3,68*bars[i]/max)}px"></i>${'DLXJVSD'[new Date(d*86400000).getUTCDay()]}</button>`).join('')}</div><div class="vt-list"></div></div></div></section>`;
+ <div><div class="vt-bars">${days.map((d,i)=>`<button data-index="${i}" aria-label="${new Date(d*86400000).toLocaleDateString('es-ES',{timeZone:'UTC'})}"><b>${Math.round(bars[i])}</b><i style="height:${Math.max(3,68*bars[i]/max)}px"></i>${'DLMXJVS'[new Date(d*86400000).getUTCDay()]}</button>`).join('')}</div><div class="vt-list"></div></div></div></section>`;
  panel.querySelector('[data-profile]').onclick=edit;
  panel.querySelector('[data-check]').onclick=()=>vitalCheck(date,daily.entry,refresh);
  const best=panel.querySelector('.vt-best');
  function record(k){
   if(!k){best.innerHTML='<small>MARCAS PERSONALES</small><h2>Tu próxima referencia</h2><p>Sincroniza una carrera exterior con distancia y tiempos por tramo para ver tus mejores esfuerzos.</p>';return}
   const hit=marks[k][0],prior=marks[k].find(r=>r.d<hit.d),gain=prior?Math.round(prior.sec-hit.sec):0;
-  best.innerHTML=`<small>✦ &nbsp; ${w.today-hit.d<=1&&gain>0?'NUEVO RÉCORD':'MEJOR TRAMO GPS'} · ${k} KM</small><div class="vt-time">${fmt(hit.sec)}</div>
-  <span>${fmt(hit.sec/k)}/km · ${label(hit.a)}</span><p>${gain>0?fmt(gain)+' menos que tu anterior mejor marca':'Mejor esfuerzo entre '+marks[k].length+' carreras con muestras'}</p>
+  best.innerHTML=`<small>✦ &nbsp; ${hit.full?'SESIÓN COMPLETA ≈':w.today-hit.d<=1&&gain>0?'NUEVO RÉCORD GPS':'MEJOR TRAMO GPS'} · ${k} KM</small><div class="vt-time">${fmt(hit.sec)}</div>
+  <span>${fmt(hit.sec/(hit.full?hit.a.distance_km:k))}/km · ${label(hit.a)}</span><p>${hit.full?Number(hit.a.distance_km).toLocaleString('es-ES')+' km · tiempo '+(hit.a.elapsed_s?'total':'en movimiento')+' · sin parcial exacto':gain>0?fmt(gain)+' menos que tu referencia anterior':'Mejor esfuerzo entre '+marks[k].length+' carreras'}</p>
   <div class="vt-pick">${available.slice().sort((a,b)=>a-b).map(n=>`<button aria-pressed="${n===k}">${n} km</button>`).join('')}</div><button data-open>Ver actividad ↗</button>`;
   best.querySelectorAll('.vt-pick button').forEach(b=>b.onclick=()=>record(parseInt(b.textContent)));
   best.querySelector('[data-open]').onclick=()=>{navTo('activities');showActivity(DATA.activities.indexOf(hit.a))};
