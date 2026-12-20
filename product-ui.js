@@ -365,7 +365,7 @@ function athleteSignals(rows,today,profile={}){
  ['age','Edad · años',18,110],['height','Estatura · cm',100,250],['weight','Peso · kg',30,250],['sleep','Sueño · horas',0,24],
  ['rest','Pulso en reposo ≈',25,150],['max','Máxima observada',90,240],['vo','VO₂ máx. del reloj',10,100],['strength','Días de fuerza / semana',0,7],
  ['Run','Umbral carrera · ppm',80,230],['Ride','Umbral bici · ppm',80,230],['ftp','FTP medido · W',30,700],
- ['first','Primer 4 km · min/km'],['bike','Bici · km/h',10,60],['last','Último 4 km · min/km'],['ten','10 km · min/km'],['trans','Ambos cambios · segundos',0,1200]];
+ ['test30','Test 30 min · min/km'],['first','Primer 4 km · min/km'],['bike','Bici · km/h',10,60],['last','Último 4 km · min/km'],['ten','10 km · min/km'],['trans','Ambos cambios · segundos',0,1200]];
  const goals=()=>{try{return JSON.parse(localStorage.getItem('athleteGoalsV1')||'{}')||{}}catch{return {}}};
  const profile=()=>goals().hybrid?.athlete||{};
  const fmt=s=>{const v=Math.round(s);return (v>=3600?Math.floor(v/3600)+':':'')+String(Math.floor(v/60)%60).padStart(v>=3600?2:1,'0')+':'+String(v%60).padStart(2,'0')};
@@ -378,6 +378,8 @@ function athleteSignals(rows,today,profile={}){
    const tag=document.createElement('h3');tag.textContent=title;form.elements[id].parentElement.before(tag)
   }
   form.querySelector('p[role]').insertAdjacentHTML('beforebegin','<label style="grid-column:1/-1"><input style="width:auto" type="checkbox" name="keepIntensity"> Mantener intensidad tras fuerza o esfuerzo alto</label>');
+  form.querySelector('p[role]').insertAdjacentHTML('beforebegin','<label><input style="width:auto" type="checkbox" name="reserveRun"> Carrera · zonas por frecuencia de reserva</label>');
+  form.elements.reserveRun.checked=!!old.reserveRun;
   form.elements.keepIntensity.checked=!!old.keepIntensity;
   for(const [id] of fields)form.elements[id].value=old[id]??'';
   dlg.onclose=()=>dlg.remove();form.querySelector('[type=button]').onclick=()=>dlg.close();
@@ -386,7 +388,7 @@ function athleteSignals(rows,today,profile={}){
    for(const [id,,min] of fields){const v=form.elements[id].value;if(v)data[id]=min==null?v:Number(v)}
    if(data.max&&[data.rest,data.Run,data.Ride].some(v=>v>=data.max)){status.textContent='Revisa el pulso máximo y los umbrales.';return}
    save.disabled=true;
-   try{const g=goals();g.hybrid={...g.hybrid,athlete:{...data,keepIntensity:form.elements.keepIntensity.checked}};localStorage.setItem('athleteGoalsV1',JSON.stringify(g));await window.flushAthleteStateSync();dlg.close();if(document.querySelector('#predictions.active'))window.renderPredictions();refresh();await loadTrainingServerPlan()}
+   try{const g=goals();g.hybrid={...g.hybrid,athlete:{...data,reserveRun:form.elements.reserveRun.checked,keepIntensity:form.elements.keepIntensity.checked}};localStorage.setItem('athleteGoalsV1',JSON.stringify(g));await window.flushAthleteStateSync();dlg.close();if(document.querySelector('#predictions.active'))window.renderPredictions();refresh();await loadTrainingServerPlan()}
    catch{if(dlg.open)status.textContent='No se pudo confirmar la sincronización. Vuelve a guardar.';save.disabled=false}
   };
   document.body.append(dlg);dlg.showModal();
@@ -470,7 +472,7 @@ function zoneReference(rows,sport,cfg,now){
  const top=list=>list[!run&&list.length>=3?1:0];
  const fast=top(pool.sort((a,b)=>b.v-a.v)),valid=pool.filter(x=>x.hr>=100&&x.hr<=(cfg.max||220)),pulse=top(valid.sort((a,b)=>b.hr-a.hr));
  const fixed=Number(cfg[sport]),manual=fixed>=80&&fixed<=230,rest=+cfg.rest,max=+cfg.max;
- const reserve=run&&!manual&&rest>=25&&max<=240&&max-rest>=60;
+ const reserve=run&&(!manual||cfg.reserveRun)&&rest>=25&&max<=240&&max-rest>=60;
  const hr=manual?fixed:reserve?null:pulse?.hr;
  const cuts=reserve?[.6,.7,.8,.9].map(f=>Math.round(rest+(max-rest)*f)):hr?(run?[.85,.9,.95,1]:[.81,.9,.94,1]).map(f=>Math.ceil(f*hr)):null;
  const speed=fast?(run?[1.29,1.14,1.06,1].map(f=>Math.round(3600/fast.v*f)):[.75,.85,.95,1.05].map(f=>Math.round(f*fast.v*10))):null;

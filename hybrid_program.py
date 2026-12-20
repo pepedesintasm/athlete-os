@@ -275,6 +275,53 @@ def configure(draft,state,monday,now,decode):
                 if transition and not blocked:
                     # Keep Saturday free between the brick and endurance ride.
                     sessions[4:6]=[friday,rest()]
+        # Opt-in through a saved 30-minute running test for this course.
+        left=(race-monday).days
+        profile=cfg.get('athlete') or {}
+        try:
+            mm,ss=map(int,profile.get('test30','').split(':'))
+            test=60*mm+ss if 2<=mm<=9 and 0<=ss<60 else None
+        except (ValueError,AttributeError):test=None
+        if course and test and left in (48,41,34,27,20,13,6) and not (near_term and bad) and not returning:
+            stage=(48-left)//7
+            low=not readiness or len(rides)<2 or (reduced and not deload)
+            def paced(item,seconds):
+                for part in item['segments']:
+                    if part['effort']>=6:part['pace']=pace(seconds)
+                item['purpose']=f'En llano, {pace(seconds)}/km. En subida mantén el esfuerzo. Termina con margen.'
+                item['groups'][0]['items']=[[x['label'],f"{x['minutes']:g} min · "+(x['pace']+'/km' if 'pace' in x else 'suave')] for x in item['segments']]
+                return item
+            if left==6:
+                if not low:sessions[2]=paced(sessions[2],test+6)
+            else:
+                n,work,offset=[(0,0,0),(4,3,0),(3,3,12),(3,6,9),(4,2,-3),(3,2,6)][stage]
+                quality=easy_session(30) if low or not n else paced(intervals(f'{"Series" if offset<=0 else "Tempo"} · {n} × {work} min','Run',n,work,2,7 if offset<=0 else 6),test+offset)
+                if not n and not low:quality['purpose']='Tras el test, rodaje conversacional. Sin series.'
+                easy_day=easy_session(min(easy_minutes,25 if stage in (2,4,5) else 35))
+                base=base_ride(min(long_minutes,[40,60,45,75,45,35][stage],35 if low else 90))
+                bike_min,run_min,delta=[(25,10,83),(35,12,53),(25,10,83),(42,17,28),(45,20,18),(22,9,23)][stage]
+                if low:bike_min,run_min,delta=20,8,83
+                rehearsal=stage==4 and not low
+                timed=stage>=3 and not low
+                ride=base_ride(bike_min)
+                if not low and stage in (1,3,4):
+                    count,length=[(2,5),(3,7),(2,12)][(1,3,4).index(stage)]
+                    ride=intervals('Bici','Ride',count,length,3,6,warm=10,cool=bike_min-10-count*length-3*(count-1))
+                parts=[];groups=[]
+                def append_leg(name,sport,blocks):
+                    parts.extend(dict(x,sport=sport) for x in blocks)
+                    groups.append(b(name,[[x['label'],f"{x['minutes']:g} min · "+(x['pace']+'/km' if x.get('pace') else f"RPE {x['effort']}/10")] for x in blocks]))
+                if rehearsal:append_leg('Primera carrera','Run',[segment('Activar',7,2),dict(segment('Carrera inicial',5,6),pace=pace(test+15))])
+                append_leg('Bici','Ride',ride['segments'])
+                append_leg('Carrera tras T2','Run',[segment('Zancada corta',3,3),dict(segment('Ritmo estable',run_min-5,6 if timed else 3),pace=pace(test+delta)),segment('Soltar',2,2)])
+                minutes=sum(x['minutes'] for x in parts)
+                brick=s('Ensayo · carrera → bici → carrera' if rehearsal else f'T2 · {bike_min} min bici + {run_min} min carrera',['Ride','Run'],minutes,groups,
+                    ('Practica T1 y T2. ' if rehearsal else '')+'Deja el calzado preparado. Baja de la bici, cambia y corre sin pausa larga. Cronometra el cambio aparte. '+('Regula por esfuerzo en las cuestas.' if timed else 'Mantén conversación cómoda.'),segments=parts)
+                sessions=[easy_day,rest(),quality,rest(),brick,rest(),base]
+                if stage==0:sessions=[rest(),quality,rest(),base,rest(),easy_day,brick]
+                if stage in (1,2):sessions=[easy_day,base,rest(),quality,rest(),brick,rest()]
+                focus=['Asimilar el test','Primeros bloques de bici','Descarga técnica','Correr con ritmo tras la bici','Ensayo de ambas transiciones','Afinar sin acumular fatiga'][stage]
+                draft['week_focus']=('Recuperación' if low else focus)+f' · T2 de {run_min} min'
         for i in sorted(blocked):
             if dates[i]<today or dates[i]==race:continue
             item=sessions[i]
