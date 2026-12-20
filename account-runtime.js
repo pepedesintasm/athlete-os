@@ -144,32 +144,24 @@
     if (!response.ok) throw Object.assign(new Error(data.error || 'No se pudo completar la solicitud.'), { status: response.status, code: data.code });
     return data;
   }
+  // The server holds the durable state. Keep a per-page working copy so loading
+  // a complete GPS history never depends on the browser's localStorage quota.
+  let accountData = new Map();
   function sharedSnapshot() {
-    const result = {}, start = prefix();
-    for (let i = 0; i < localStorage.length; i++) {
-      const raw = localStorage.key(i);
-      if (raw?.startsWith(start)) { const key = raw.slice(start.length); if (ownSharedKey(key)) result[key] = nativeGet.call(localStorage, raw); }
-    }
-    return result;
+    return Object.fromEntries(accountData);
   }
   function clearAccountStorage() {
+    accountData.clear();
     if (!activeEmail) return;
-    const wasPaused = storagePaused; storagePaused = true;
     try {
       const start = prefix(), keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
       for (const key of keys) if (key?.startsWith(start)) nativeRemove.call(localStorage, key);
-    } finally { storagePaused = wasPaused; }
+    } catch (_) { /* Legacy cache cleanup is optional. Recovery journal is separate. */ }
   }
   function applyServerState(state) {
-    const previous = sharedSnapshot();
-    clearAccountStorage(); storagePaused = true;
-    try {
-      for (const [key, value] of Object.entries(state)) if (ownSharedKey(key)) nativeSet.call(localStorage, prefix() + key, value);
-    } catch (error) {
-      clearAccountStorage();
-      try { for (const [key, value] of Object.entries(previous)) nativeSet.call(localStorage, prefix() + key, value); } catch (_) {}
-      throw new Error('Este navegador no tiene espacio para abrir tus datos. Libera espacio y vuelve a intentarlo.');
-    } finally { storagePaused = false; }
+    const next = new Map(Object.entries(state).filter(([key]) => ownSharedKey(key)));
+    clearAccountStorage();
+    accountData = next;
     try { cachedStravaActivitySummaries = null; } catch (_) {}
   }
   // Recovery copies can exceed localStorage's small quota on iOS. Keep them in IndexedDB.
@@ -237,20 +229,22 @@
     clearTimeout(timer); timer = setTimeout(() => window.flushAthleteStateSync().catch(() => {}), 500);
   }
   Storage.prototype.getItem = function (key) {
-    if (this === localStorage && scoped(key)) return activeEmail ? nativeGet.call(this, prefix() + key) : null;
+    if (this === localStorage && scoped(key)) return !activeEmail ? null : ownSharedKey(key) ? accountData.get(String(key)) ?? null : nativeGet.call(this, prefix() + key);
     return nativeGet.call(this, key);
   };
   Storage.prototype.setItem = function (key, value) {
     if (this === localStorage && scoped(key)) {
       if (!activeEmail) return;
-      nativeSet.call(this, prefix() + key, value);
+      if (ownSharedKey(key)) accountData.set(String(key), String(value));
+      else nativeSet.call(this, prefix() + key, value);
       if (!storagePaused && ownSharedKey(key)) { sync.change(String(key), String(value)); scheduleSync(); }
     } else nativeSet.call(this, key, value);
   };
   Storage.prototype.removeItem = function (key) {
     if (this === localStorage && scoped(key)) {
       if (!activeEmail) return;
-      nativeRemove.call(this, prefix() + key);
+      if (ownSharedKey(key)) accountData.delete(String(key));
+      else nativeRemove.call(this, prefix() + key);
       if (!storagePaused && ownSharedKey(key)) { sync.change(String(key), null); scheduleSync(); }
     } else nativeRemove.call(this, key);
   };
@@ -289,6 +283,7 @@
     if (initialized) return;
     if (retryNeedsReload) { await window.athleteReloadSafely(); return; }
     if (activationStarted) throw new Error('Tu cuenta se está abriendo. Espera un momento.');
+    accountData.clear();
     activeEmail = String(email || '').trim().toLowerCase(); activationStarted = true;
     try {
       await originalActivate(email); initialized = true; document.getElementById('auth-password').value = '';
