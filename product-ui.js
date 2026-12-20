@@ -397,35 +397,7 @@ function athleteSignals(rows,today,profile={}){
   if(!document.body.classList.contains('authenticated')||typeof DATA==="undefined"||!DATA?.activities)return;
   const cfg=profile(),now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
   const w=fitnessWindow(DATA.activities,readActivityNotes(),date),s=athleteSignals(w.rows,w.today,cfg),x=s.latest;
-  const signed=v=>(v>0?'+':'')+Math.round(v)+' s/km';
-  const tile=(title,v,sub)=>'<div><small>'+title+'</small><strong>'+v+'</strong><span>'+sub+'</span></div>';
-  const box=document.createElement('article');box.className='card sport-insight';box.id='sport-insight';
-  const leg=Object.entries(w.notes).some(([k,n])=>k.startsWith('strength:')&&n?.state==='done'&&/pierna/i.test(n.muscle)&&w.today-w.day(n.date)>=0&&w.today-w.day(n.date)<=2);
-  const feedback=!x?'Sin sesiones recientes':x.n.training_signal==='pain'?'Molestias registradas. Revisa antes de entrenar.':x.n.feeling==='bad'||x.n.training_signal==='fatigue'||x.rpe>=8?'Prioriza recuperación antes de la siguiente sesión intensa.':leg?'Pierna reciente. Comprueba las sensaciones al calentar.':!x.rpe?'Falta tu esfuerzo para afinar la carga.':'Esfuerzo registrado. Revisa el próximo bloque en Entrenamiento.';
-  const c=s.change;
-  const keys=new Set(w.recentRows.filter(x=>x.a.sport==='Weight Training').map(x=>String(x.a.date).slice(0,10)));
-  for(const [k,n] of Object.entries(w.notes))if(k.startsWith('strength:')&&n?.state==='done'&&w.today-w.day(n.date)>=0&&w.today-w.day(n.date)<7)keys.add(n.date);
-  const strength=Number(cfg.strength)>0?' · '+keys.size+'/'+Number(cfg.strength)+' días de fuerza':'';
-  box.innerHTML='<header><h2>Tu respuesta al entrenamiento</h2><button>Perfil deportivo</button></header><p>'+ (x?({Run:'Carrera',Ride:'Bici','Weight Training':'Fuerza'}[x.a.sport]||'Actividad')+' · '+String(x.a.date).slice(0,10).replace(/[^0-9-]/g,'')+' · '+Math.round(x.minutes)+' min · '+(x.rpe?Number(x.rpe)+'/10':'Sin valorar')+' · ':'')+feedback+'</p><section>'+
-   s.loads.map((l,i)=>tile(i?'Fuerza · 7 días':'Carrera + bici · 7 días',l.points+' pts',(l.base==null?'Sin base':'Media previa '+l.base)+' · '+l.hard+' intensas · '+l.missing+' sin valorar'+(i?strength:''))).join('')+
-   tile('A pulso similar',c?signed(c.pace-c.base):'Sin pareja',c?c.date.replace(/[^0-9-]/g,'')+' · '+fmt(c.pace)+'/km · '+Math.round(c.hr)+' ppm frente a '+c.count+' carreras previas':'Faltan carreras comparables')+
-   tile('Carrera tras bici',s.delta==null?'Sin comparar':signed(s.delta),s.paired.length+' posibles transiciones · 84 días')+
-   '</section><details><summary>Terreno, umbrales y método</summary><section>'+s.terrain.map((v,i)=>tile(['Bajada','Llano','Subida'][i],v?fmt(v)+'/km':'—','Mediana por tramos')).join('')+'</section><p>'+
-   ['Run','Ride'].map((k,i)=>(i?'Bici':'Carrera')+' · '+(cfg[k]?Number(cfg[k])+' ppm · '+(s.above[k]==null?'sin muestras':s.above[k]+' min al umbral o por encima en 7 días'):'umbral pendiente')).join('<br>')+
-   '</p><p>Carga por duración y esfuerzo, no fatiga medida. Para comparar ritmos descartamos series detectadas y pausas largas. Comparamos 84 días, ±5 ppm, distancia similar y desnivel por km parecido. Una transición requiere empezar a correr en los 15 min tras pedalear. Los segundos positivos indican más tiempo por km. Terreno por pendiente ±2 %, mínimo 10 tramos con altitud.</p></details>';
-  if(goals().hybrid?.valdebebas&&Number(cfg.strength)>=3){
-   const guide=document.createElement('details');
-   guide.innerHTML='<summary>Fuerza · cómo combinarla con el plan</summary><p>Dos sesiones de torso y una de pierna. Separa la pierna de series y transiciones exigentes. Si persisten las agujetas, registra las sensaciones antes de entrenar.</p><section>'+
-    tile('Sentadilla','3 × 6–8','Deja 2–3 repeticiones en reserva')+tile('Prensa','3 × 8–10','Sin llegar al fallo')+tile('Curl + extensión','2 × 10','Por ejercicio')+tile('Peso muerto rumano','2 × 8–10','Controla la bajada')+'</section>';
-   box.append(guide);
-  }
-  box.querySelector('button').onclick=edit;
-  if(x){
-   const link=document.createElement('button');link.type='button';link.textContent='Revisar última sesión ↗';
-   link.onclick=()=>{const index=DATA.activities.indexOf(x.a);if(index>=0){navTo('activities');showActivity(index)}};
-   box.querySelector('p').after(link);
-  }
-  document.getElementById('sport-insight')?.remove();document.getElementById('fitness-load')?.before(box);
+  vitalPanel(w,s,cfg,date,edit,refresh,fmt);
   const target=document.querySelector('#predictions .forecast-race');
   if(target){
    const a=parse(cfg.first),z=parse(cfg.last),speed=Number(cfg.bike);
@@ -575,4 +547,216 @@ function renderBenchmark(card,cfg){
    localStorage.setItem(hist,JSON.stringify(chat.slice(-24)));localStorage.setItem(key,JSON.stringify(o));await window.flushAthleteStateSync();await loadTrainingServerPlan();b.textContent='Test programado'
   }catch{b.nextElementSibling.textContent='No se pudo confirmar el guardado. Revisa el plan.'}
  }
+}
+
+
+// Separate measured efforts from the optional, subjective recovery check-in.
+function vitalReadiness(w,date,cfg){
+ const entry=w.notes['well:'+date]||{},recent=w.recentRows.filter(r=>w.today-r.d<=1);
+ const signals=[...recent.map(r=>r.n),...Object.entries(w.notes).filter(([k,n])=>/^(strength|plan):/.test(k)&&w.today-w.day(k.split(':')[1])>=0&&w.today-w.day(k.split(':')[1])<=1&&!['skipped','cancelled'].includes(n?.state)).map(([,n])=>n)].filter(Boolean);
+ const factors=[],add=(name,n,detail)=>factors.push({name,n,detail});
+ if(w.ratio!=null)add('Volumen ajustado',-Math.min(20,Math.round(Math.max(0,w.ratio-1)*40)),w.loadChange+' % frente a tu media');
+ let high=0;
+ for(const r of recent){
+  const effort=r.rpe||(cfg[r.a.sport]>0&&r.minutes>=15&&r.a.avg_hr>=cfg[r.a.sport]?8:0);
+  high=Math.max(high,Math.max(0,effort-5)*(r.d===w.today?5:3));
+ }
+ if(high||recent.some(r=>r.rpe))add('Intensidad',-high,'Esfuerzo o pulso al umbral · hoy y ayer');
+ const pain=signals.some(n=>n.training_signal==='pain');
+ const tired=signals.some(n=>n.feeling==='bad'||['fatigue','legs'].includes(n.training_signal));
+ const legs=signals.some(n=>n.state==='done'&&/pierna/i.test(n.muscle));
+ if(entry.body||pain||tired||legs||signals.some(n=>n.feeling==='good'))add('Recuperación',pain?-40:entry.body==='heavy'?-24:entry.body==='fresh'?6:tired||entry.body==='sore'?-12:legs?-6:0,pain?'Molestias registradas':({heavy:'Muy cargado',fresh:'Buenas sensaciones',sore:'Agujetas',normal:'Normal'}[entry.body]||(tired?'Fatiga reciente':legs?'Pierna reciente':'Sensaciones registradas')));
+ if(entry.sleep)add('Sueño',entry.sleep==='bad'?-12:entry.sleep==='good'?5:0,({good:'Reparador',normal:'Normal',bad:'Malo'})[entry.sleep]);
+ for(const k of ['rest','hrv']){
+  if(!(entry[k]>0))continue;
+  const hist=Object.entries(w.notes).filter(([key,n])=>key.startsWith('well:')&&w.today>w.day(key.slice(5))&&w.today-w.day(key.slice(5))<=28&&n?.[k]>0).map(([,n])=>+n[k]).sort((a,b)=>a-b);
+  if(hist.length<7)continue;
+  const base=hist[Math.floor(hist.length/2)],diff=entry[k]/base-1;
+  add(k==='hrv'?'VFC':'Pulso en reposo',k==='hrv'?(diff<-.15?-7:0):(diff>.1?-7:0),entry[k]+' frente a '+base+(k==='hrv'?' ms':' ppm'));
+ }
+ const score=factors.length?Math.min(100,Math.max(0,85+factors.reduce((a,f)=>a+f.n,0))):null;
+ const confidence=factors.length>=5?'Alta':factors.length>=3?'Media':'Baja';
+ return {score,confidence,factors,entry,advice:pain?'Descansa si persiste la molestia':score==null?'Cuéntame cómo has dormido':score<55||entry.body==='heavy'?'Prioriza recuperar':score<75||high>=12||tired?'Hoy, ritmo cómodo':'Sigue el plan si te encuentras bien'};
+}
+function vitalWindows(a){
+ const pts=a.samples||[],out={};
+ if(pts.length<10||!pts.every(Array.isArray)||Math.abs(pts.at(-1)[1]-a.distance_km*1000)>60*a.distance_km)return out;
+ for(const km of [1,3,5,10]){
+  let j=0;
+  for(let i=1;i<pts.length;i++){
+   const [t,d]=pts[i],[u,s]=pts[i-1],dt=t-u;
+   if(![t,d,u,s].every(Number.isFinite)||dt<=0||dt>30||d<s||d-s>8*dt){j=i;continue}
+   const start=d-km*1000;
+   if(pts[j][1]>start)continue;
+   while(j+1<i&&pts[j+1][1]<=start)j++;
+   const [l,x]=pts[j],[r,y]=pts[j+1],sec=t-l-(start-x)*(r-l)/(y-x);
+   if(sec>=km*150&&sec<km*720&&(!out[km]||sec<out[km]))out[km]=sec;
+  }
+ }
+ return out;
+}
+function vitalDrift(a){
+ const p=a.samples||[],end=p.at(-1)?.[0];
+ if(!(end>=1800)||a.elapsed_s>a.moving_s*1.05||/series|interval|test|fartlek/i.test(a.name))return;
+ const blocks=[[0,0,0],[0,0,0]];
+ for(let i=1;i<p.length;i++){
+  const prev=p[i-1],cur=p[i];if(!prev||!cur)return;
+  const dt=cur[0]-prev[0],m=cur[1]-prev[1];
+  if(prev[0]<300||dt<=0||dt>30||!(prev[3]>50&&prev[3]<230)||!(m>dt&&m<6*dt))continue;
+  const b=blocks[+(prev[0]>=(end+300)/2)];b[0]+=dt;b[1]+=m;b[2]+=dt*prev[3];
+ }
+ const [a1,a2]=blocks;
+ if(blocks.some(b=>b[0]<.42*(end-300))||Math.abs(a1[1]/a1[0]/(a2[1]/a2[0])-1)>.05)return;
+ return Math.round(100*(a2[2]/a2[0]/(a1[2]/a1[0])-1));
+}
+function vitalEvolution(w){
+ const rows=w.rows.slice().sort((a,b)=>b.d-a.d),marks={1:[],3:[],5:[],10:[]},tests=[],rides=[];
+ let drift;
+ for(const {a,d} of rows){
+  if(a.sport==='Ride'&&a.distance_km>=10&&a.moving_s>0&&isExterior(a))rides.push(a);
+  if(a.sport!=='Run'||!isExterior(a))continue;
+  for(const [km,sec] of Object.entries(vitalWindows(a)))marks[km].push({sec,a,d});
+  if(/umbral|threshold/i.test([a.name,a.title].join(' '))&&Math.abs(a.elapsed_s-1800)<=60&&a.distance_km>0){
+   const pts=a.samples||[];let hr=0,n=0;
+   for(let i=1;i<pts.length;i++){const p=pts[i-1],dt=pts[i]?.[0]-p?.[0];if(p?.[0]>=600&&p[0]<1800&&dt>0&&dt<=30&&p[3]>50&&p[3]<230){hr+=dt*p[3];n+=dt}}
+   if(n>=1080)tests.push({a,hr:Math.round(hr/n),pace:a.elapsed_s/a.distance_km});
+  }
+  if(!drift&&w.today-d<84){const value=vitalDrift(a);if(value!=null)drift={value,a}}
+ }
+ for(const list of Object.values(marks))list.sort((a,b)=>a.sec-b.sec);
+ const routes=new Map();
+ function route(a){
+  if(!routes.has(a))routes.set(a,a.route?.length?a.route:decodeActivityPolyline(a.summary_polyline));
+  return routes.get(a);
+ }
+ function same(a,b){
+  if(b.date>=a.date||Math.abs(b.distance_km/a.distance_km-1)>.05)return false;
+  const x=route(a),y=route(b);if(x.length<10||y.length<10)return false;
+  const near=(p,q)=>Math.hypot((p[0]-q[0])*111000,(p[1]-q[1])*85000)<350;
+  return near(x[0],y[0])&&near(x.at(-1),y.at(-1))&&Array.from({length:9},(_,i)=>x[Math.floor(x.length*(i+1)/10)]).every(p=>y.some(q=>near(p,q)));
+ }
+ const ride=rides.find(a=>rides.some(b=>same(a,b))),previous=ride&&rides.find(b=>same(ride,b));
+ return {marks,drift,tests,ride,previous};
+}
+function vitalCheck(date,e,refresh){
+ const dlg=document.createElement('dialog');dlg.className='hybrid-settings sport-edit';
+ dlg.innerHTML=`<form><small>HOY · ${esc(date)}</small><h2>¿Cómo llegas hoy?</h2>
+ <label>Sensaciones musculares<select name="body"><option value="">Sin valorar</option><option value="fresh">Con energía</option><option value="normal">Normal</option><option value="sore">Agujetas</option><option value="heavy">Muy cargado</option></select></label>
+ <label>Sueño de anoche<select name="sleep"><option value="">Sin valorar</option><option value="good">Reparador</option><option value="normal">Normal</option><option value="bad">Malo</option></select></label>
+ <div class="sport-fields"><label>Pulso en reposo · ppm<input type="number" min="25" max="180" name="rest"></label><label>VFC nocturna · ms<input type="number" min="1" max="500" name="hrv"></label></div>
+ <p>Opcional. Usa el mismo reloj y método. Pulso y VFC se comparan con al menos 7 días previos en los últimos 28.</p>
+ <p role="status"></p><footer><button>Guardar</button><button type="button">Cancelar</button></footer></form>`;
+ const f=dlg.querySelector('form');for(const k of ['body','sleep','rest','hrv'])f.elements[k].value=e[k]||'';
+ dlg.onclose=()=>dlg.remove();f.querySelector('[type=button]').onclick=()=>dlg.close();
+ f.onsubmit=async ev=>{
+  ev.preventDefault();const save=f.querySelector('button');save.disabled=true;
+  try{
+   const notes=readActivityNotes();notes['well:'+date]=Object.fromEntries(new FormData(f));
+   localStorage.setItem('athleteActivityNotes',JSON.stringify(notes));await flushAthleteStateSync();dlg.close();refresh();
+  }catch{save.disabled=false;f.querySelector('[role=status]').textContent='No se ha podido confirmar el guardado. Inténtalo de nuevo.'}
+ };
+ document.body.append(dlg);dlg.showModal();
+}
+function vitalPanel(w,s,cfg,date,edit,refresh,fmt){
+ const root=document.querySelector('#fitness');if(!root?.classList.contains('active'))return;
+ const daily=vitalReadiness(w,date,cfg),{marks,drift,tests,ride,previous}=vitalEvolution(w);
+ root.querySelector('.score-page-head p').textContent='Tu rendimiento a largo plazo y tu energía para hoy.';
+ let panel=root.querySelector('#vital'),load=root.querySelector('#fitness-load');
+ if(!panel){
+  panel=document.createElement('div');panel.id='vital';load.before(panel);
+  const old=document.createElement('details');old.className='vt-history';old.innerHTML='<summary>Histórico de entrenamiento · índice de actividad</summary><p>El 100 % señala tu mayor acumulación de entrenamiento. Puedes mejorar tu marca con menos volumen.</p>';
+  old.append(root.querySelector('.score-history-card'),root.querySelector('.score-history-table'));root.append(old);
+  old.querySelector('h2').textContent='Entrenamiento acumulado';
+  old.ontoggle=()=>{if(old.open)window.dispatchEvent(new Event('resize'))};
+ }
+ const label=a=>esc(new Date(a.date.slice(0,10)+'T12:00:00').toLocaleDateString('es-ES',{day:'numeric',month:'short',year:'numeric'}));
+ const tag=(x,u='')=>(x>0?'+':'')+x+u;
+ const days=Array.from({length:7},(_,i)=>w.today-6+i),bars=days.map(d=>w.recentRows.filter(r=>r.d===d).reduce((a,r)=>a+r.load,0));
+ const max=Math.max(1,...bars),diff=w.loadChange;
+ const available=[5,10,3,1].filter(k=>marks[k].length),picked=available.find(k=>w.today-marks[k][0].d<=1)||available[0];
+ const cards=[];
+ const card=(k,v,m)=>cards.push(`<article><small>${k}</small><strong>${v}</strong><span>${m}</span></article>`);
+ const c=s.change;
+ if(c)card('Eficiencia · carrera',tag(Math.round(c.pace-c.base),' s/km'),fmt(c.pace)+'/km a '+Math.round(c.hr)+' ppm · frente a '+c.count+' carreras a ±5 ppm. Menos segundos es mejor.');
+ if(drift)card('Deriva del pulso',tag(drift.value,'%'),label(drift.a)+' · segunda mitad frente a la primera a velocidad similar, sin los 5 min iniciales.');
+ if(tests.length)card('Test de 30 min',fmt(tests[0].pace)+'/km',label(tests[0].a)+' · '+tests[0].hr+' ppm en los últimos 20 min'+(tests[1]?' · antes '+fmt(tests[1].pace)+'/km y '+tests[1].hr+' ppm':''));
+ else if(cfg.Run>0)card('Umbral · perfil',Number(cfg.Run)+' ppm',/^\d:\d\d$/.test(cfg.test30)?'Ritmo del test · '+esc(cfg.test30)+'/km':'Referencia guardada');
+ if(ride){const speed=a=>3600*a.distance_km/a.moving_s;card('Bici · ruta similar',speed(ride).toFixed(1)+' km/h',label(ride)+' · antes '+speed(previous).toFixed(1)+' km/h. Viento y grupo pueden influir.')}
+ if(s.delta!=null)card('Carrera tras bici',tag(Math.round(s.delta),' s/km'),s.paired.filter(x=>x.delta!=null).length+' transiciones comparables frente a carreras sin bici previa.');
+ const tone=daily.score==null?'#94bed7':daily.score<55?'#ffac80':daily.score<75?'#ffda82':'#cafa85';
+ panel.innerHTML=`<style>#fitness .score-hero,#fitness-load .load-panel{display:none!important}
+#fitness-load{grid-template-columns:1fr}
+#vital{font-variant-numeric:tabular-nums;margin:0 0 18px;min-width:0}
+#vital .vt-top,#vital .vt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+#vital section,#vital article{min-width:0;border:1px solid #364a54;padding:clamp(18px,2.4vw,32px);border-radius:25px;background:linear-gradient(125deg,#172a35,#111d26)}
+#vital .vt-ready{background:radial-gradient(ellipse at 0 100%,#1d5244,transparent 85%),#142429}
+#vital .vt-best{background:repeating-radial-gradient(ellipse at 115% 10%,transparent 0 15px,#c3a2ff15 16px 17px,transparent 18px 26px),linear-gradient(125deg,#252139,#413466);border-color:#655490}
+#vital small{color:var(--tone,#8ce5db);font-size:11px;letter-spacing:.13em;font-weight:700}
+#vital .vt-best small{color:#e1caff}
+#vital h2{font-size:clamp(21px,2vw,30px);letter-spacing:-.04em;line-height:1.13;margin:6px 0 10px}
+#vital p,#vital span,#fitness .vt-history p{font-size:14px;color:#bfd0d9;line-height:1.5}
+#vital p{margin:8px 0 14px}
+#vital button{font:inherit;font-weight:600;font-size:13px;border:1px solid #ffffff20;border-radius:13px;background:#ffffff09;color:#eef8fc;cursor:pointer;min-height:44px;padding:8px 14px}
+#vital button:hover{background:#ffffff1a}
+#vital .vt-row,#vital .vt-line,#vital .vt-heading{display:flex;align-items:center;gap:16px;margin:18px 0;justify-content:space-between}
+#vital .vt-heading{flex-wrap:wrap;margin:26px 0 14px}
+#vital .vt-row{justify-content:flex-start}
+#vital .vt-ring{display:grid;place-items:center;flex:none;width:clamp(106px,12vw,154px);aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--tone) var(--fill),#ffffff14 0);box-shadow:0 0 36px #a5fca617}
+#vital .vt-ring b{border-radius:50%;background:#10232a;width:87%;aspect-ratio:1;display:grid;place-content:center;text-align:center;font-size:clamp(35px,4vw,54px);line-height:1.1;letter-spacing:-.05em}
+#vital button[data-check],#vital .vt-pick button[aria-pressed=true]{background:var(--tone,#decaff);color:#11212c}
+#vital summary,.vt-history summary{cursor:pointer;color:#c5dfeb;font-size:14px;padding:14px 0}
+#vital .vt-time{font-size:clamp(54px,6vw,82px);letter-spacing:-.065em;font-weight:750;margin:10px 0 0;line-height:1.1}
+#vital .vt-pick,#vital .vt-bars{display:flex;gap:6px;margin-bottom:8px}
+#vital .vt-pick button,#vital .vt-bars button{padding:5px 1px;flex:1;min-width:0}
+#vital .vt-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
+#vital article{padding:21px;border-radius:19px;border-top:3px solid var(--tone,#73dfd0)}
+#vital article:nth-child(2n){--tone:#fac782}
+#vital article:nth-child(3n){--tone:#a9c5ff}
+#vital article strong{display:block;font-size:26px;margin:10px 0;letter-spacing:-.04em}
+#vital .vt-bars button{font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:7px;min-height:126px}
+#vital .vt-bars i{width:55%;background:#58b7b9;border-radius:6px;transition:height .25s}
+#vital .vt-bars [aria-pressed=true] i{background:#c9fa7e}
+#vital .vt-bars [aria-pressed=true]{border-color:#b8e88988}
+#vital .vt-list{display:grid;gap:5px}
+#vital .vt-load{margin-top:8px}
+@media(max-width:850px){#vital .vt-top,#vital .vt-grid{grid-template-columns:minmax(0,1fr);gap:12px}#vital .vt-row{gap:12px}#vital .vt-row h2{font-size:19px}#vital .vt-bars{gap:3px}}
+</style>
+ <div class="vt-top">
+ <section class="vt-ready" style="--tone:${tone}"><small>DISPOSICIÓN · HOY</small><div class="vt-row"><div class="vt-ring" style="--fill:${daily.score??0}%"><b>${daily.score??'–'}<small>/100</small></b></div><div><h2>${daily.advice}</h2><span>Confianza ${daily.confidence.toLowerCase()} · ${daily.factors.length}/6 señales</span></div></div>
+ <button data-check>${daily.entry.body||daily.entry.sleep?'Actualizar':'Registrar'} sensaciones</button>
+ <details><summary>¿Cómo se estima?</summary><p>Orientación diaria, sin validación clínica. Partimos de 85 y aplicamos estos ajustes, entre 0 y 100. La confianza indica cobertura de datos.</p>
+ ${daily.factors.map(f=>`<div class="vt-line"><span>${f.name} · ${f.detail}</span><b>${tag(f.n)}</b></div>`).join('')}
+ <p>Se consideran carga, intensidad, recuperación muscular, sueño, pulso en reposo y VFC. Las señales ausentes se omiten.</p></details></section>
+ <section class="vt-best"></section></div>
+ <div class="vt-heading"><h2>Evolución del rendimiento</h2><button data-profile>Perfil deportivo ↗</button></div>
+ <div class="vt-cards">${cards.join('')}</div>
+ <details><summary>Qué se compara</summary><p>Solo aparecen comparaciones con registros suficientes. Para la transición buscamos una carrera iniciada hasta 15 min después de pedalear y al menos dos carreras similares sin bici. Para la deriva se requieren 30 min y pulso continuo. Las comparaciones dependen también del terreno y el clima.</p></details>
+ ${cfg.strength>0?'<details><summary>Fuerza · '+new Set(w.recentRows.filter(r=>r.a.sport==='Weight Training').map(r=>r.d)).size+' días registrados en 7 días · objetivo '+Number(cfg.strength)+'</summary><p>Separa la pierna de series y transiciones exigentes. Registra las agujetas para revisar el esfuerzo previsto.</p></details>':''}
+ <section class="vt-load"><small>CARGA · ÚLTIMOS 7 DÍAS</small><div class="vt-grid"><div><h2>${w.loadPoints} min equivalentes</h2>
+ <span>${diff==null?'Sin referencia semanal suficiente':tag(diff,'%')+' frente a tu media de '+w.basePoints+' min equivalentes'}</span>
+ <p>${Math.round(w.recentRows.reduce((n,r)=>n+r.minutes,0))} min reales · ${w.recentRows.filter(r=>r.rpe).length} de ${w.recentRows.length} sesiones con esfuerzo.</p>
+ <details><summary>Cómo se calcula la carga</summary><p>Un minuto a esfuerzo 5/10 cuenta como uno. Multiplicamos la duración por esfuerzo ÷ 5, limitado a ×0,5–1,5. Si falta la valoración usamos ×1. Una sesión de 30 min a 9/10 suma 45 min equivalentes. Comparamos con las cuatro semanas anteriores. Más carga significa más trabajo, no necesariamente mejor forma.</p></details></div>
+ <div><div class="vt-bars">${days.map((d,i)=>`<button data-index="${i}" aria-label="${new Date(d*86400000).toLocaleDateString('es-ES',{timeZone:'UTC'})}"><b>${Math.round(bars[i])}</b><i style="height:${Math.max(3,68*bars[i]/max)}px"></i>${'DLXJVSD'[new Date(d*86400000).getUTCDay()]}</button>`).join('')}</div><div class="vt-list"></div></div></div></section>`;
+ panel.querySelector('[data-profile]').onclick=edit;
+ panel.querySelector('[data-check]').onclick=()=>vitalCheck(date,daily.entry,refresh);
+ const best=panel.querySelector('.vt-best');
+ function record(k){
+  if(!k){best.innerHTML='<small>MARCAS PERSONALES</small><h2>Tu próxima referencia</h2><p>Sincroniza una carrera exterior con distancia y tiempos por tramo para ver tus mejores esfuerzos.</p>';return}
+  const hit=marks[k][0],prior=marks[k].find(r=>r.d<hit.d),gain=prior?Math.round(prior.sec-hit.sec):0;
+  best.innerHTML=`<small>✦ &nbsp; ${w.today-hit.d<=1&&gain>0?'NUEVO RÉCORD':'MEJOR TRAMO GPS'} · ${k} KM</small><div class="vt-time">${fmt(hit.sec)}</div>
+  <span>${fmt(hit.sec/k)}/km · ${label(hit.a)}</span><p>${gain>0?fmt(gain)+' menos que tu anterior mejor marca':'Mejor esfuerzo entre '+marks[k].length+' carreras con muestras'}</p>
+  <div class="vt-pick">${available.slice().sort((a,b)=>a-b).map(n=>`<button aria-pressed="${n===k}">${n} km</button>`).join('')}</div><button data-open>Ver actividad ↗</button>`;
+  best.querySelectorAll('.vt-pick button').forEach(b=>b.onclick=()=>record(parseInt(b.textContent)));
+  best.querySelector('[data-open]').onclick=()=>{navTo('activities');showActivity(DATA.activities.indexOf(hit.a))};
+ }
+ record(picked);
+ const buttons=panel.querySelectorAll('[data-index]');
+ function select(i){
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+  const rows=w.recentRows.filter(r=>r.d===days[i]),list=panel.querySelector('.vt-list');
+  list.innerHTML=rows.map(r=>`<button>${esc(sportName(r.a.sport))} · ${Math.round(r.minutes)} min × ${r.rpe?Math.max(.5,Math.min(1.5,r.rpe/5)):'1*'} ≈ ${Math.round(r.load)} ↗</button>`).join('')||'<span>Sin sesiones registradas</span>';
+  if(rows.some(r=>!r.rpe))list.innerHTML+='<span>* Esfuerzo pendiente</span>';
+  list.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>openEffortReview(rows[j].a));
+ }
+ buttons.forEach((b,i)=>b.onclick=()=>select(i));select(Math.max(0,bars.findLastIndex(n=>n>0)));
 }
