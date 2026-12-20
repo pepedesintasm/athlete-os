@@ -5,7 +5,8 @@ function trainingAdherence(plans,activities,today){
 }
 function renderHybridHub(ctx){
  const {parent,goals,server,activities,today,adaptation}=ctx;
- const plans=ctx.plans.map(p=>enduranceOnlyPlan(p.completedPrescription?{...p.completedPrescription,completion:p.completion}:p));
+ let plans=ctx.plans.map(p=>enduranceOnlyPlan(p.completedPrescription?{...p.completedPrescription,completion:p.completion}:p));
+ raceStyles();plans=raceCoach(plans,activities,JSON.parse(localStorage.getItem('athleteActivityNotes')||'{}'),today).plans;
  parent.querySelector('.training-roadmap')?.remove();
  document.getElementById('training')?.classList.add('has-hybrid-hub');
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -18,6 +19,7 @@ function renderHybridHub(ctx){
  const hero=el('div',null,'project-race-hero');hero.append(el('span','TU PRÓXIMA META','hybrid-kicker'),el('h3','Duatlón Sprint'));
  const countdown=el('div',null,'project-countdown');countdown.append(el('strong',String(days)),el('span','días · '+dateLabel(raceDate)));hero.append(countdown);
  const vb=raceDate==="2027-02-07"&&goals.hybrid?.valdebebas;
+ if(raceDate==="2027-02-07")raceCenter(parent,hub,days,today);
  const route=el('div',null,'project-route');for(const [icon,distance,label]of [['🏃','4 km',vb?'≈70 m ↑ · reserva para subir':'Empieza con control'],['🚴','20 km',vb?'2 vueltas · ≈240 m ↑':'Encuentra tu ritmo'],['🏃','4 km',vb?'≈29 m ↑ · subida km 2,5':'Termina con fuerza']]){const n=el('div');n.append(el('span',icon),el('strong',distance),el('small',label));route.append(n);}hero.append(route);hub.append(hero);
  const adherence=trainingAdherence(plans,activities,today);
  const nextPlan=plans.find(p=>p.key>=today&&!p.completion&&(p.sports||[]).length&&(!adherence.find(d=>d.key===p.key)?.actual||adherence.find(d=>d.key===p.key)?.missing.length));
@@ -228,6 +230,7 @@ function renderEnduranceStudio(host,plans,activities,today){
  const summary=document.getElementById('training-week-summary');if(summary)summary.textContent='3 carreras · 2 bicis · recuperación antes que completar números.';
  const jump=document.querySelector('.training-jump-today');if(jump)jump.onclick=()=>host.querySelector('[data-day="'+today+'"]')?.click();
  const notes=JSON.parse(localStorage.getItem('athleteActivityNotes')||'{}');
+ raceStyles();const coach=raceCoach(plans,activities,notes,today);plans=coach.plans;
  const selected=host.dataset.selectedDay;let current=plans.find(p=>p.key===selected)||plans.find(p=>p.key===today)||plans[0];
  host.classList.add('endurance-studio');
  const draw=()=>{
@@ -235,6 +238,7 @@ function renderEnduranceStudio(host,plans,activities,today){
  const actual=activities.filter(a=>String(a.date).slice(0,10)===current.key),past=current.key<today,review=notes['plan:'+current.key],strength=notes['strength:'+current.key];
  const due=plans.filter(p=>p.key<=today&&!notes['plan:'+p.key]?.reviewed&&(activities.some(a=>String(a.date).slice(0,10)===p.key)||(p.key<today&&p.sports?.length)));
  host.innerHTML=`<div class="endurance-week-nav" role="group" aria-label="Días de entrenamiento">${plans.map(p=>`<button class="${enduranceDiscipline(p)}" data-day="${p.key}" aria-pressed="${p.key===current.key}"><span>${esc(p.day.slice(0,3))}</span><b>${Number(p.key.slice(-2))}</b><small>${enduranceDiscipline(p)==='race'?'🏁':enduranceDiscipline(p)==='brick'?'🚴 🏃':(p.sports||[]).includes('Run')?'🏃':(p.sports||[]).includes('Ride')?'🚴':'☾'}</small><em>${enduranceDiscipline(p)==='race'?'Duatlón':enduranceDiscipline(p)==='brick'?'Bici + carrera':enduranceDiscipline(p)==='run'?'Carrera':enduranceDiscipline(p)==='ride'?'Bici':p.title==='Ensayo de transición'?'Técnica':'Recuperar'}</em>${strengthStatus(p.key,notes,activities).state?`<span class="day-strength">🏋️ ${strengthStatus(p.key,notes,activities).label}</span>`:''}</button>`).join('')}</div>${due.length?`<button class="endurance-review-prompt" data-pending>¿Cómo fue ${esc(due[0].day.toLowerCase())}? <span>${due.length} ${due.length===1?'revisión':'revisiones'} pendiente${due.length===1?'':'s'} →</span></button>`:''}<article class="endurance-focus ${enduranceDiscipline(current)}"><div class="session-sport-label">${enduranceDiscipline(current)==="race"?"🏁 COMPETICIÓN":enduranceDiscipline(current)==="brick"?"🚴 + 🏃 COMBINADO":enduranceDiscipline(current)==="run"?"🏃 CARRERA":enduranceDiscipline(current)==="ride"?"🚴 CICLISMO":"☾ RECUPERACIÓN"}<span>DUATLÓN SPRINT</span></div><header><div><small>${esc(current.day)} · ${current.completion==='skipped'?'NO REALIZADO':current.completion?'COMPLETADO / REVISADO':past?'PLAN PREVISTO':current.key===today?'HOY':'PRÓXIMA SESIÓN'}</small><h2>${esc(current.title)}</h2></div><strong>${esc(current.duration||'Libre')}</strong></header><h3 class="day-section-title">01 · Tu entrenamiento</h3>${enduranceChart(current)}${current.segments?.length?workoutPhaseCards(current.segments):`<div class="endurance-legacy">${(current.groups||[]).map(g=>`<details><summary>${esc(g.title)}</summary>${g.items.map(x=>`<p><b>${esc(x[0])}</b> ${esc(x[1])}</p>`).join('')}</details>`).join('')||'<p>Espacio para recuperar.</p>'}</div>`}<p class="endurance-observation">${esc(current.purpose)}</p>${current.adaptation?`<small>${esc(current.adaptation)}</small>`:''}<section class="day-adjustments"><h3 class="day-section-title">02 · Ajusta tu día</h3><div class="endurance-actions"><button data-edit><span aria-hidden="true">↔</span>Editar o mover</button><button data-strength><span aria-hidden="true">🏋️</span>Fuerza</button><button data-review><span aria-hidden="true">◉</span>Sensaciones y revisión</button></div></section><section class="day-record"><h3 class="day-section-title">03 · Tu actividad y tu fuerza</h3><div class="day-activity-grid">${actual.filter(a=>a.sport!=='Weight Training').map(a=>`<div class="day-activity ${a.sport==='Weight Training'?'strength':a.sport==='Ride'?'ride':'run'}"><span>${a.sport==='Weight Training'?'🏋️':a.sport==='Ride'?'🚴':'🏃'}</span><div><b>${esc(a.name||a.sport)}</b><small>Actividad registrada</small></div><strong>${Math.round((a.moving_s||0)/60)} min</strong></div>`).join('')}${strengthRecordCard(current.key,notes,activities)}</div>${!actual.length&&!strengthStatus(current.key,notes,activities).state?'<p class="day-empty">Todavía no hay actividades registradas para este día.</p>':''}${feedbackCard(current,actual,review,esc)}</section></article>${false?'<button class="endurance-proposal" data-proposal>Ver tu propuesta del sábado · 5 × 3 min →</button>':''}`;
+ raceBrief(host,coach,plans,activities,today,esc);
  host.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{current=plans.find(p=>p.key===b.dataset.day);draw()});
  host.querySelector('[data-strength]').onclick=()=>openStrengthWeek(plans,activities,current.key);
  host.querySelector('[data-edit]').onclick=()=>openWorkoutEditor(current,plans);
@@ -274,4 +278,135 @@ function openStrengthWeek(plans,activities=[],selectedKey){
  });localStorage.setItem('athleteActivityNotes',JSON.stringify(notes));});
  plans.forEach((p,i)=>{const status=strengthStatus(p.key,notes,activities);d.querySelector('[name=strength'+i+']').value=status.muscle;const state=d.querySelector('[name=state'+i+']');state.value=status.state;if(status.recorded){state.querySelectorAll('option').forEach(o=>o.disabled=o.value!=='done');}state.onchange=()=>{d.querySelector('[name=strength'+i+']').disabled=state.value==='skipped';};state.onchange();});
  d.querySelector('[type=submit]').textContent='Guardar fuerza';
+}
+
+// Valdebebas · projected GPX samples [x,y,altitude,distance]. No location service.
+const raceTracks=[[[114,205,700,0],[117,192,700,93],[117,180,698,180],[118,163,694,305],[117,146,691,430],[119,144,690,454],[120,140,690,483],[117,136,690,515],[116,136,690,527],[115,133,689,547],[115,131,689,559],[111,116,683,674],[109,108,680,732],[107,102,677,782],[105,97,672,820],[105,93,671,845],[106,90,669,868],[106,88,668,883],[107,86,667,901],[109,84,667,919],[113,81,666,959],[118,77,666,1004],[125,73,665,1061],[136,67,663,1151],[149,58,660,1266],[159,49,660,1367],[163,45,660,1406],[168,39,658,1463],[171,33,656,1512],[176,26,655,1570],[180,21,652,1618],[182,18,651,1647],[185,16,651,1674],[189,15,652,1703],[192,15,654,1725],[197,15,657,1761],[202,16,660,1799],[207,18,662,1839],[215,22,665,1900],[222,26,663,1960],[230,28,664,2021],[235,30,667,2056],[235,31,668,2066],[230,30,665,2102],[221,27,664,2168],[217,25,665,2204],[210,22,665,2256],[206,20,662,2293],[201,18,661,2327],[197,17,659,2357],[193,17,656,2388],[190,17,653,2409],[187,18,651,2435],[183,20,652,2470],[179,24,654,2504],[177,29,657,2542],[171,37,657,2616],[165,44,660,2683],[159,50,660,2748],[155,55,660,2793],[149,59,660,2843],[141,65,661,2920],[134,69,665,2976],[127,74,666,3039],[119,79,667,3104],[114,83,667,3154],[109,87,668,3197],[108,91,670,3232],[107,94,672,3251],[107,98,673,3279],[108,100,676,3297],[113,115,683,3409],[115,122,686,3465],[116,130,687,3521],[117,132,688,3536],[117,134,689,3551],[119,135,689,3563],[121,137,689,3588],[122,139,690,3604],[121,142,690,3627],[120,145,690,3648],[119,146,690,3659],[119,147,691,3669],[119,151,691,3696],[120,163,694,3784],[119,178,698,3889],[119,185,700,3946],[119,190,700,3976],[118,192,700,3996],[118,194,700,4008],[119,194,700,4016]],[[107,159,700,0],[108,161,700,21],[103,163,700,66],[86,167,700,233],[74,169,700,359],[72,168,700,377],[71,167,700,391],[72,156,700,497],[73,142,699,628],[74,127,694,774],[73,120,691,838],[73,115,691,885],[74,113,690,909],[75,111,690,928],[75,111,690,930],[75,110,690,941],[75,110,690,945],[73,108,690,965],[71,107,690,988],[70,101,687,1047],[69,97,686,1086],[68,91,682,1149],[65,82,677,1237],[64,74,670,1312],[66,70,667,1360],[70,66,666,1415],[77,62,665,1489],[93,52,660,1675],[104,42,659,1814],[110,37,660,1891],[119,24,654,2040],[124,18,650,2119],[130,16,654,2176],[136,17,659,2230],[143,20,664,2309],[153,24,663,2415],[164,28,669,2519],[173,28,671,2611],[184,28,667,2719],[199,24,665,2865],[203,23,662,2904],[204,22,661,2918],[204,21,660,2929],[203,21,660,2940],[198,23,664,2992],[188,26,667,3095],[176,27,669,3203],[164,26,668,3319],[153,23,663,3438],[146,20,664,3509],[141,17,661,3564],[133,15,655,3644],[128,16,652,3690],[122,18,650,3749],[116,24,653,3832],[110,34,658,3948],[104,41,659,4034],[93,50,660,4172],[82,56,663,4287],[75,61,664,4365],[66,66,665,4467],[63,71,667,4523],[63,78,672,4585],[65,84,678,4654],[70,106,690,4871],[69,109,690,4901],[68,110,690,4915],[68,112,690,4933],[69,112,690,4935],[70,114,691,4958],[70,114,691,4960],[71,116,691,4978],[72,128,694,5094],[72,138,697,5190],[72,142,699,5235],[69,165,700,5453],[68,167,700,5477],[66,170,700,5514],[67,173,700,5538],[68,174,700,5551],[68,174,700,5552],[70,173,700,5567],[70,173,700,5571],[70,173,700,5573],[71,173,700,5582],[72,173,700,5585],[75,171,700,5622],[95,166,700,5819],[107,162,700,5946],[122,155,700,6103],[139,148,695,6282],[146,146,694,6349],[150,147,694,6387],[157,152,694,6476],[171,163,688,6647],[187,175,682,6834],[208,192,680,7094],[210,194,680,7123],[210,198,680,7164],[211,203,680,7210],[214,204,680,7239],[218,205,680,7278],[220,204,680,7305],[222,202,680,7330],[224,199,680,7365],[231,198,680,7434],[249,198,680,7602],[261,198,680,7721],[270,198,670,7808],[277,198,665,7872],[277,197,665,7884],[276,197,667,7897],[266,197,675,7993],[243,197,680,8216],[228,197,680,8357],[224,196,680,8397],[222,193,680,8437],[219,191,680,8470],[218,191,680,8473],[214,191,680,8515],[214,191,680,8516],[211,192,680,8546],[201,185,680,8661],[190,176,682,8801],[156,149,694,9216],[152,146,694,9263],[149,145,694,9297],[145,145,693,9336],[139,146,695,9392],[126,152,700,9532],[115,158,700,9649],[106,162,700,9746],[98,163,700,9819],[89,166,700,9907],[80,168,700,9996],[76,169,700,10038],[74,169,700,10055],[73,168,700,10072],[71,165,700,10100],[72,160,700,10144],[72,157,700,10174],[72,156,700,10190],[72,154,700,10208],[73,154,700,10214],[73,154,700,10221],[74,153,700,10236],[74,152,700,10245],[74,152,700,10250]],[[73,97,700,0],[74,97,700,7],[79,95,700,37],[87,91,700,93],[94,88,700,145],[105,83,698,218],[111,80,696,260],[118,76,695,311],[125,73,693,358],[130,72,693,392],[132,72,693,409],[138,72,693,444],[140,73,693,460],[143,75,693,483],[147,78,693,510],[195,115,683,895],[214,130,679,1047],[217,133,679,1075],[223,138,680,1126],[228,142,680,1167],[230,143,680,1181],[232,144,680,1191],[233,144,680,1201],[235,143,680,1210],[238,142,680,1231],[242,143,680,1255],[245,143,680,1278],[246,144,680,1286],[249,146,680,1305],[250,147,680,1317],[252,147,680,1331],[255,147,680,1350],[262,148,680,1393],[270,147,680,1444],[320,147,676,1758],[320,148,675,1765],[298,148,680,1901],[288,148,680,1969],[270,148,680,2080],[262,148,680,2134],[253,148,680,2187],[251,148,680,2200],[250,147,680,2211],[249,146,680,2219],[246,144,680,2241],[245,144,680,2248],[241,143,680,2274],[239,143,680,2286],[235,144,680,2309],[234,145,680,2320],[231,145,680,2335],[213,131,679,2479],[203,123,681,2560],[192,114,683,2645],[176,103,687,2772],[169,97,689,2831],[142,76,694,3045],[138,74,693,3076],[133,73,693,3109],[127,73,693,3144],[121,77,695,3189],[113,81,696,3245],[105,84,698,3298],[93,89,700,3379],[76,97,700,3499],[67,101,700,3558],[57,103,700,3624],[45,106,700,3701],[34,108,700,3772],[29,109,700,3809],[25,110,700,3830],[23,109,700,3845],[21,107,700,3860],[20,105,700,3875],[20,102,700,3898],[21,98,700,3924],[21,96,700,3933],[26,97,700,3961],[30,97,700,3986]]];
+function raceClock(seconds){
+ const t=Math.round(seconds);
+ return [Math.floor(t/3600)||null,Math.floor(t/60)%60,t%60].filter(v=>v!==null).map((v,i)=>i?String(v).padStart(2,'0'):v).join(':');
+}
+function raceSplits([a,b,c,t,u]){return [4*a,t,72000/b,u,4*c]}
+function raceCenter(parent,hub,days,today){
+ const panel=document.createElement('section'),tabs=document.createElement('div');
+ panel.className='rcx';tabs.className='rcx-tabs';
+ tabs.innerHTML='<button>Mi preparación</button><button>⚑ Race Center</button>';
+ parent.prepend(tabs);parent.append(panel);
+ const colors=['#ff86a6','#ffe16f','#64ebcf'],names=['Carrera 1','Bici','Carrera 2','T1','T2'];
+ const defaults=[275,34,285,75,60],spec=[[230,360,1],[22,45,.5],[230,360,1],[0,240,5],[0,240,5]];
+ const scenarios=[[285,32,300,90,75],defaults,[265,35,275,60,45]];
+ let leg=0;
+ panel.innerHTML=`<div class="rcx-head"><div><small>SPRINT &nbsp; / &nbsp; 07 FEB 2027</small><h2>Valdebebas</h2></div><b>${days?days+' días':today==='2027-02-07'?'Hoy':'Finalizado'}</b></div>
+ <div class="rcx-body"><div><div class="rcx-row">${names.slice(0,3).map((n,i)=>`<button style="--ink:${colors[i]}">${n}<strong>${[4,20,4][i]} km</strong></button>`).join('')}</div>
+ <div class="rcx-course"></div></div>
+ <div class="rcx-sim"><small>SIMULADOR · INCLUYE T1 Y T2</small><output aria-live="polite"></output><div class="rcx-strip"></div>
+ <div class="rcx-presets"><button>Control</button><button>Tu meta</button><button>Ambicioso</button></div>
+ ${spec.map(([min,max,step],i)=>`<label style="--ink:${[...colors,'#cab6ff','#cab6ff'][i]}"><span>${names[i]}</span><b></b><input type="range" min="${min}" max="${max}" step="${step}" value="${defaults[i]}"></label>`).join('')}
+ <p>Tu meta parte de tus ritmos y velocidad objetivo. T1 y T2 son supuestos editables. La simulación no cambia tu plan.</p></div></div>`;
+ const inputs=[...panel.querySelectorAll('input')],presets=[...panel.querySelectorAll('.rcx-presets button')];
+ function update(){
+  const v=inputs.map(x=>+x.value),parts=raceSplits(v),total=parts.reduce((a,b)=>a+b);
+  panel.querySelector('output').textContent=raceClock(total);
+  panel.querySelector('.rcx-strip').innerHTML=parts.map((n,i)=>`<i style="width:${100*n/total}%;background:${[colors[0],'#cab6ff',colors[1],'#cab6ff',colors[2]][i]}"></i>`).join('');
+  inputs.forEach((x,i)=>{const s=i===1?v[i].toLocaleString('es-ES')+' km/h':raceClock(v[i])+(i<3?' /km':'');
+   x.setAttribute('aria-valuetext',s);x.previousElementSibling.textContent=s+(i<3?' · '+raceClock(parts[i*2]):'')});
+  presets.forEach((b,i)=>b.setAttribute('aria-pressed',v.every((n,j)=>n===scenarios[i][j])));
+ }
+ inputs.forEach(x=>x.oninput=update);presets.forEach((b,i)=>b.onclick=()=>{inputs.forEach((x,j)=>x.value=scenarios[i][j]);update()});update();
+ const route=panel.querySelector('.rcx-course'),buttons=[...panel.querySelectorAll('.rcx-row button')];
+ function course(i){
+  leg=i;buttons.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+  const points=raceTracks[i],length=points.at(-1)[3],path=i===1?points.concat(points.slice(1).map(([x,y,h,d])=>[x,y,h,d+length])):points;
+  const max=path.at(-1)[3],low=Math.min(...points.map(p=>p[2])),high=Math.max(...points.map(p=>p[2]));
+  route.style.setProperty('--ink',colors[i]);
+  route.innerHTML=`<div class="rcx-map"><svg viewBox="0 0 340 220" role="img" aria-label="Trazado de ${names[i]}"><polyline points="${points.map(p=>p.slice(0,2).join(',')).join(' ')}" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="3"/><circle r="6" fill="white" stroke="#101c29" stroke-width="3"/></svg><b></b></div>
+  <svg viewBox="0 0 340 54" width="100%" aria-label="Perfil de altitud"><polygon points="0,54 ${path.map(p=>340*p[3]/max+','+(49-45*(p[2]-low)/(high-low))).join(' ')} 340,54" fill="currentColor" opacity=".35"/><path stroke="white" d="M0 0V54"/></svg>
+  <input type="range" aria-label="Explorar recorrido" min="0" max="${max}" value="0">
+  <small>GPX · ${(max/1000).toFixed(2)} km · ${low}–${high} m</small>
+  <p>${['Sal con control. Desde el km 2,5 mantén el esfuerzo en la subida. En T1, casco antes de coger la bici.','Dos vueltas. Busca un grupo de ritmo sostenible y evita los tirones. Antes de T2, suaviza el desarrollo.','Primeros minutos con zancada corta. Reserva para la subida del km 2,5 al 3,5 y progresa al coronar.'][i]}</p>`;
+  const scrub=route.querySelector('input'),dot=route.querySelector('circle');
+  scrub.oninput=()=>{const d=+scrub.value,j=Math.max(1,path.findIndex(p=>p[3]>=d)),a=path[j-1],b=path[j],val=k=>a[k]+(b[k]-a[k])*(d-a[3])/(b[3]-a[3]||1);
+   dot.setAttribute('cx',val(0));dot.setAttribute('cy',val(1));route.querySelector('path').setAttribute('transform','translate('+340*d/max+' 0)');
+   route.querySelector('b').textContent=(i===1?'V'+(d>length?2:1)+' · ':'')+(d/1000).toFixed(2)+' km · '+Math.round(val(2))+' m';
+  };scrub.oninput();
+ }
+ buttons.forEach((b,i)=>b.onclick=()=>course(i));course(leg);
+ function switchView(show){parent.dataset.race=show?'yes':'no';hub.style.display=show?'none':'';panel.hidden=!show;[...tabs.children].forEach((b,i)=>b.setAttribute('aria-pressed',!!i===show))}
+ tabs.children[0].onclick=()=>switchView(false);tabs.children[1].onclick=()=>switchView(true);switchView(parent.dataset.race==='yes');
+}
+function raceCoach(plans,activities,notes,today){
+ const recent=activities.filter(a=>a.date&&String(a.date).slice(0,10)<=today).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const key=a=>[a.date,a.sport,a.distance_km||0,a.moving_s||0].join('|');
+ const last=recent.find(a=>['Ride','Run'].includes(a.sport));
+ const near=d=>today>=d&&Date.parse(today)-Date.parse(d)<=86400000;
+ const signals=[...recent.filter(a=>near(a.date.slice(0,10))).map(a=>notes[key(a)]),...Object.entries(notes).filter(([k])=>/^(plan|strength):/.test(k)&&near(k.split(':')[1])).map(([,n])=>n)].filter(n=>n&& !['skipped','cancelled'].includes(n.state));
+ const tired=signals.some(n=>['fatigue','legs','pain'].includes(n.training_signal)||n.feeling==='bad');
+ const next=plans.find(p=>p.key>=today&&!p.completion&&!p.unavailable&&p.sports?.some(s=>['Run','Ride'].includes(s)&&!recent.some(a=>a.date.slice(0,10)===p.key&&a.sport===s)));
+ const hard=signals.some(n=>Number(n.effort)>=8);
+ const change=tired&&next&&Date.parse(next.key)-Date.parse(today)<=86400000&&!next.adjusted&&!next.adaptation?.includes('Personalizado')&&enduranceDiscipline(next)!=='race'&&next.sports.length===1&&next.segments?.some(s=>s.effort>=6);
+ if(change){
+  const title=next.sports[0]==='Run'?'Rodaje fácil':'Bici suave';
+  const segments=next.segments.map(s=>{const x={...s,effort:Math.min(3,s.effort)};delete x.pace;if(s.effort>3)x.label='Suave';return x});
+  const easy={...next,title,segments,groups:[{title,items:segments.map(s=>[s.label,enduranceTime(s.minutes)+' suave'])}],purpose:'Por tus sensaciones recientes. Ritmo de conversación. Si hay dolor, descansa.'};
+  plans=plans.map(p=>p===next?easy:p);
+ }
+ return {plans,last,next:plans.find(p=>p.key===next?.key),change,tired,hard,note:last&&notes[key(last)]};
+}
+function raceBrief(host,coach,plans,activities,today,esc){
+ const {last,next,change,tired,hard,note}=coach;
+ const box=document.createElement('section');box.className='rcx-brief';
+ const d=last?.date.slice(0,10),target=plans.find(p=>p.key===d),minutes=Number(last?.moving_s||last?.elapsed_s)/60,km=Number(last?.distance_km);
+ const run=last?.sport==='Run',rate=minutes>0&&km>0?(run?raceClock(minutes*60/km)+'/km':(km*60/minutes).toFixed(1)+' km/h'):'';
+ const expected=target?.sports.includes(last?.sport)?target.segments.filter(s=>s.sport===last.sport||(!s.sport&&target.sports.length===1)).reduce((t,s)=>t+Number(s.minutes),0):0;
+ const ratio=expected&&minutes?minutes/expected:null;
+ const message=change?'He suavizado el próximo bloque por tus sensaciones.':tired?'Revisa cómo te encuentras antes de entrenar. Si hay dolor, descansa.':hard?'Esfuerzo alto reciente. Comprueba tus sensaciones al calentar.':ratio&&ratio<.8?'Sesión más corta. Evita acumular los minutos pendientes.':ratio&&ratio>1.2?'Más volumen del previsto. Revisa la recuperación.':next?.purpose||'Registra tus sensaciones para ajustar la próxima sesión.';
+ box.innerHTML=`<div><small>ÚLTIMO CARDIO · ${d?d.slice(8)+'/'+d.slice(5,7):'SIN DATOS'}</small><strong>${last?(run?'Carrera':'Bici')+' · '+(minutes?Math.round(minutes)+' min':'Registrada')+(expected?' / '+Math.round(expected)+' previstos':''):'Tu primera sesión'}</strong>
+ ${ratio?`<div class="rcx-strip"><i style="background:#63e4d3;width:${Math.min(100,ratio*100)}%"></i></div>`:''}
+ <span>${[rate,last?.avg_hr?Math.round(last.avg_hr)+' ppm':'',Number(note?.effort)?'Esfuerzo '+Number(note.effort)+'/10':''].filter(Boolean).join(' · ')}</span></div>
+ <div><small>COACH · ${change?'AJUSTE ACTIVO':'SIGUIENTE PASO'}</small><strong>${next?esc(next.day+' · '+next.title):'Semana sin bloques pendientes'}</strong><p>${esc(message)}</p></div>`;
+ if(next){const b=document.createElement('button');b.textContent='Ver sesión →';b.onclick=()=>{const btn=host.querySelector('[data-day="'+next.key+'"]');btn?.click();host.querySelector('.endurance-focus')?.scrollIntoView({block:'start'})};box.append(b)}
+ if(last&&minutes>0&&km>0&&last.avg_hr>0&&(last.route?.length||last.summary_polyline)){
+  const peers=activities.filter(a=>a.sport===last.sport&&a.date<last.date&&(a.route?.length||a.summary_polyline)&&a.avg_hr>0&&Math.abs(a.avg_hr-last.avg_hr)<=5&&a.distance_km>0&&a.moving_s>0&&Math.abs(a.moving_s/60/minutes-1)<=.3&&Date.parse(d)-Date.parse(a.date.slice(0,10))<=90);
+  if(peers.length>=3){
+   const speeds=peers.map(a=>a.distance_km*3600/a.moving_s).sort((a,b)=>a-b);
+   const mid=(speeds[Math.floor(speeds.length/2)]+speeds[Math.floor((speeds.length-1)/2)])/2;
+   const delta=Math.round(100*(km*60/minutes/mid-1));
+   const detail=document.createElement('details');
+   detail.innerHTML='<summary>Velocidad a pulso similar · '+(delta>0?'+':'')+delta+'%</summary>Frente a la mediana de '+peers.length+' salidas GPS en 90 días (±5 ppm y duración ±30 %). El viento y el desnivel pueden influir.';
+   box.firstElementChild.append(detail);
+  }
+ }
+ host.prepend(box);
+}
+if(typeof module!=='undefined')Object.assign(module.exports,{raceCoach,raceSplits,raceClock,raceTracks});
+function raceStyles(){
+ if(document.getElementById('rcx-style'))return;
+ const style=document.createElement('style');style.id='rcx-style';document.head.append(style);
+ style.textContent=`
+.rcx,.rcx-brief,.rcx-tabs{--ink:#cafa85;color:#f5fbff;margin:0 0 20px;min-width:0;font-variant-numeric:tabular-nums}
+.rcx,.rcx-brief{background:radial-gradient(ellipse at 90% 0%,#39335b,transparent 58%),linear-gradient(130deg,#142c34,#101922);border:1px solid #425361;border-radius:26px;padding:clamp(16px,2.4vw,36px)}
+.rcx[hidden]{display:none!important}
+.rcx-row,.rcx-tabs,.rcx-presets,.rcx-body,.rcx-brief{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rcx-tabs,.rcx-body{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rcx-body{gap:clamp(18px,3vw,48px)}
+.rcx-tabs{max-width:440px;background:#0d171e;padding:5px;border-radius:17px}
+.rcx button,.rcx-tabs button,.rcx-brief button{background:#ffffff09;color:#bcccd3;border:1px solid #ffffff19;border-radius:13px;font-family:inherit;font-weight:600;font-size:13px;padding:10px 4px;min-height:44px;cursor:pointer}
+.rcx button[aria-pressed=true],.rcx-tabs button[aria-pressed=true],.rcx-brief button{color:#10202a;background:var(--ink)}
+.rcx strong,.rcx-brief strong{display:block;font-size:18px;line-height:1.3;margin:6px 0;letter-spacing:-.03em}
+.rcx small,.rcx-brief small{font-size:10px;font-weight:700;color:var(--ink);letter-spacing:.14em}
+.rcx-head,.rcx label{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.rcx-head{margin-bottom:20px}.rcx-head h2{font-size:clamp(32px,4vw,54px);margin:5px 0;letter-spacing:-.055em}
+.rcx-head b{padding:10px 16px;border:1px solid #bca9ff66;border-radius:30px;color:#dacfff}
+.rcx-map{position:relative;background:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px),#0b151ecc;background-size:26px 26px;border-radius:18px;margin:12px 0}
+.rcx-map b{display:block;text-align:center;padding:0 0 10px;font-size:13px}
+.rcx-course svg{display:block;width:100%;color:var(--ink);filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ink) 35%,transparent))}
+.rcx input[type=range]{width:100%;min-width:0;padding:0;height:32px;margin:0;accent-color:var(--ink);cursor:pointer}
+.rcx label{margin:14px 0 0;font-size:14px;gap:0;color:#e0eaf0}.rcx label b{color:var(--ink)}
+.rcx output{display:block;font-size:clamp(48px,5vw,76px);font-weight:750;letter-spacing:-.055em}
+.rcx-strip{display:flex;height:7px;overflow:hidden;border-radius:6px;background:#ffffff16;margin:9px 0 16px}
+.rcx p,.rcx-brief p,.rcx-brief span{font-size:14px;color:#bdd0d6;line-height:1.5;margin:8px 0 0}
+.rcx-brief{grid-template-columns:1fr 1.5fr auto;align-items:center;gap:24px;padding:22px;background:linear-gradient(110deg,#133339,#1b252d 55%,#243327)}
+.rcx-brief details{font-size:12px;line-height:1.55;color:#b9c9d4;margin-top:8px}.rcx-brief summary{cursor:pointer;color:#76e3d0}.rcx-brief button{padding:10px 16px}.rcx-brief .rcx-strip{margin-bottom:5px}.rcx-brief>div:first-child small{color:#63e4d3}
+@media(max-width:850px){.rcx-body,.rcx-brief{grid-template-columns:minmax(0,1fr)}.rcx-brief{gap:14px;padding:16px}.rcx-sim{border-top:1px solid #ffffff26;padding-top:18px}.rcx button{font-size:12px}.rcx strong{font-size:16px}}
+`;
 }
