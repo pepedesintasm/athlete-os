@@ -397,7 +397,7 @@ function athleteSignals(rows,today,profile={}){
   if(!document.body.classList.contains('authenticated')||typeof DATA==="undefined"||!DATA?.activities)return;
   const cfg=profile(),now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
   const w=fitnessWindow(DATA.activities,readActivityNotes(),date);
-  formPanel(w,edit,date,goals().hybrid?.unavailable||[]);
+  formPanel(w,edit);
   const target=document.querySelector('#predictions .forecast-race');
   if(target){
    const a=parse(cfg.first),z=parse(cfg.last),speed=Number(cfg.bike);
@@ -406,10 +406,6 @@ function athleteSignals(rows,today,profile={}){
     const row=document.createElement('div');row.className='raceTarget';
     row.innerHTML='<small>Meta · '+fmt(4*(a+z)+72000/speed+cfg.trans)+'</small><span>'+fmt(a)+'/km</span><span>'+speed+' km/h</span><span>'+fmt(z)+'/km</span>';
     target.querySelector('details').before(row)
-   }
-   const head=document.querySelector('#predictions .greeting');
-   if(!head.querySelector('.profileForecast')){
-    const button=document.createElement('button');button.className='profileForecast';button.innerHTML='<span aria-hidden="true">◎</span> Perfil deportivo';button.onclick=edit;head.append(button)
    }
   }
  }
@@ -421,8 +417,6 @@ function athleteSignals(rows,today,profile={}){
  window.renderFitnessLoad=function(...a){const result=original.apply(this,a);refresh();return result};
  const predict=window.renderPredictions;
  window.renderPredictions=function(...a){const result=predict.apply(this,a);refresh();return result};
- const button=document.createElement('button');button.className='sport-profile-link';button.type='button';button.textContent='Perfil deportivo';button.onclick=edit;
- document.querySelector('.profile-photo-card')?.after(button);
  window.addEventListener('pageshow',refresh);
 })();
 
@@ -559,35 +553,73 @@ function formReasons(series,key){
   return {label,value:weight*(r[field]-prev[field])/max/peak};
  }).sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
 }
-function formDetail(key){
- const series=DATA.fitness.daily,i=series.findIndex(v=>v.date===key),r=series[i],p=series[i-1],out=series[i-28];
- if(!r)return '';
- const mins=v=>Math.round(v.hours*60);
- const change=!p?'Primer día registrado.':r.score===p.score?'El índice redondeado se mantiene.':
- r.score<p.score?(r.load_28<p.load_28?'En 28 días acumulas menos carga que ayer.':r.acute_load<p.acute_load?'Las sesiones anteriores pesan menos al pasar los días.':'El esfuerzo medio por minuto y la continuidad también influyen.'):
- r.load_28>p.load_28?'Sube la carga acumulada en 28 días.':'El trabajo reciente y la continuidad también cuentan.';
- return `<div class="fm-date"><b>${dateLabel(key)}</b><strong style="color:#cefa90">${p?p.score+' % → ':''}${r.score} %</strong></div>
- <p>${change} ${mins(r)?'Suman '+mins(r)+' min de este día.':'Sin minutos registrados ese día.'} ${out?.hours?'Dejan de contar en los últimos 28 días los '+mins(out)+' min del '+dateLabel(out.date)+'.':''}</p>
- <small>${r.active_days_28} días activos en los últimos 28${p&&p.active_days_28!==r.active_days_28?' · antes '+p.active_days_28:''}</small>`;
-}
-function formAdvice(w,plan,blocked,key){
- const recent=w.recentRows.filter(r=>r.d>=w.today-1);
- const signals=recent.map(r=>r.n);
- for(const prefix of ['plan:','strength:'])for(const day of [key,new Date((w.today-1)*86400000).toISOString().slice(0,10)]){
-  const n=w.notes[prefix+day];if(n&&n.state!=='cancelled'&&n.state!=='planned')signals.push(n);
+function scorePerformance(series,activities){
+ const byDate=new Map(series.map((r,i)=>[r.date,i]));
+ const samples=[],pulse=[];
+ for(const a of activities){
+  const i=byDate.get(String(a.date).slice(0,10)),km=+a.distance_km,t=+a.elapsed_s||+a.moving_s;
+  if(i==null||!['Run','Ride'].includes(a.sport)||!(km>0&&t>0)||!isExterior(a))continue;
+  const speed=3600*km/t,hr=Math.round(+a.avg_hr);
+  const add=(kind,value,extra={})=>{if(value>0&&Number.isFinite(value))samples.push({kind,i,value,...extra})};
+  if(a.sport==='Ride'){
+   if(km>=20&&km<=60&&speed>=14&&speed<=55&&a.moving_s>=.92*t)add('ride',speed,{km});
+   continue;
+  }
+  if(speed<5||speed>24)continue;
+  const m=Array.isArray(a.samples)&&a.samples.every(Array.isArray)?measuredRunWindows(a):{fast:[]};
+  for(const d of [5,10]){
+   const seconds=(d===5?m.five:m.ten)||(km>=d&&km<=d*1.01?t:0);
+   if(seconds>=150*d)add('run'+d,d*3600/seconds);
+  }
+  if(m.fast.length>=3)add('fast',m.fast.reduce((v,x)=>v+3600/x.pace,0)/m.fast.length,{reps:m.fast.length});
+  else if(t>=1200&&hr>=110&&hr<=190&&a.moving_s>=.97*t&&!(a.elevation_m/km>18))
+   pulse.push({i,hr,speed});
  }
- const hard=Math.max(0,...signals.map(n=>Number(n.effort)||0));
- const today=recent.filter(r=>r.d===w.today);
- if(signals.some(n=>n.training_signal==='pain'))return ['Evita la intensidad','Registraste molestias. Si persisten, deja la sesión para otro día.'];
- if(blocked.includes(key)||plan?.unavailable)return ['Día de descanso','Marcaste hoy como no disponible.'+(hard>=8?' Tu último bloque incluye un esfuerzo de '+hard+'/10.':'')];
- if(signals.some(n=>['fatigue','legs'].includes(n.training_signal)||n.feeling==='bad'))return ['Prioriza recuperar','Has señalado fatiga o piernas cargadas. Si sigues igual, descansa.'];
- if(today.length||w.notes['plan:'+key]?.outcome==='followed')return ['Sesión registrada',today.length?Math.round(today.reduce((t,r)=>t+r.minutes,0))+' min hoy. Revisa tus sensaciones antes de añadir más trabajo.':'Has marcado el entrenamiento como completado.'];
- if(plan?.sports?.length===0||w.notes['plan:'+key]?.outcome==='skipped')return ['Día libre','Sin trabajo pendiente para hoy.'];
- if(hard>=8)return ['Hoy, suave','Ayer registraste un esfuerzo de '+hard+'/10. Mantén un ritmo de conversación si entrenas.'];
- if(w.loadChange>=25)return ['Empieza suave','Acumulas un '+w.loadChange+' % más de carga que tu media semanal anterior. Valora cómo te sientes al calentar.'];
- return [plan?.title||'Consulta tu plan',plan?'Si te encuentras bien, sigue la sesión prevista.':'Falta confirmar la sesión de hoy.'];
+ // Compare runs within one shared HR band, keeping distinct days as evidence.
+ const band=pulse.map(p=>pulse.filter(q=>Math.abs(p.hr-q.hr)<=2)).sort((a,b)=>b.length-a.length)[0]||[];
+ if(new Set(band.map(p=>p.i)).size>=2)for(const p of band)samples.push({...p,kind:'pulse',value:p.speed});
+ const weights={run5:25,run10:15,fast:15,pulse:15,ride:10};
+ const maxLoad=Math.max(1,...series.map(r=>r.chronic_load));
+ const pools=Object.entries(weights).map(([kind,weight])=>{
+  const rows=samples.filter(s=>s.kind===kind).sort((a,b)=>a.i-b.i);
+  return {kind,weight,rows,max:Math.max(0,...rows.map(v=>v.value)),active:[],index:0};
+ });
+ for(const [i,r] of series.entries()){
+  let points=20*r.chronic_load/maxLoad,total=20;
+  r.evidence={};
+  for(const pool of pools){
+   while(pool.rows[pool.index]?.i===i)pool.active.push(pool.rows[pool.index++]);
+   // Fade older results into the most recent measured effort. No cliff at 28 days.
+   const latest=pool.active.at(-1);
+   if(!latest||(pool.kind==='pulse'&&pool.active[0].i===latest.i))continue;
+   let best=latest,value=latest.value;
+   for(const s of pool.active){
+    const v=latest.value+(s.value-latest.value)*Math.pow(.5,Math.max(0,i-s.i-42)/35);
+    if(v>value){best=s;value=v}
+   }
+   r.evidence[pool.kind]={...best,date:series[best.i].date,age:i-latest.i,ratio:value/pool.max};
+   points+=pool.weight*value/pool.max;total+=pool.weight;
+  }
+  r.raw_score=points/total;
+ }
+ const peak=Math.max(.000001,...series.map(r=>r.raw_score));
+ for(const r of series)r.score=Math.round(100*r.raw_score/peak);
 }
-function formPanel(w,edit,key,blocked){
+function fitnessStat(kind,s){
+ const seconds=Math.round((kind==='run5'?5:kind==='run10'?10:1)*3600/s.value);
+ return kind==='ride'?s.value.toFixed(1).replace('.',',')+' km/h':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+(kind.startsWith('run')?'':' /km');
+}
+const fitnessNames={run5:'5 km',run10:'10 km',fast:'Tramos de 3 min',pulse:'Ritmo a pulso similar',ride:'Bici · 20–60 km'};
+function formDetail(key){
+ const series=DATA.fitness.daily,i=series.findIndex(v=>v.date===key),r=series[i],p=series[i-1];
+ if(!r)return '';
+ const changes=Object.entries(r.evidence||{}).filter(([k,s])=>s.i===i||s.ratio!==p?.evidence?.[k]?.ratio);
+ const reason=changes.map(([k,s])=>s.i===i?fitnessNames[k]+' · '+fitnessStat(k,s):fitnessNames[k]+' · cambia el peso de marcas anteriores').join(' · ');
+ return `<div class="fm-date"><b>${dateLabel(key)}</b><strong style="color:#cefa90">${p?p.score+' % → ':''}${r.score} %</strong></div>
+ <p>${reason||'Sin cambios en las referencias de rendimiento.'} ${!p?'':r.chronic_load>p.chronic_load?'Sube la carga sostenida.':r.chronic_load<p.chronic_load?'Los entrenamientos anteriores pierden peso.':''}</p>
+ <small>${Math.round(r.hours*60)} min registrados · ${r.active_days_28} días activos en 28</small>`;
+}
+function formPanel(w,edit){
  const root=document.querySelector('#fitness');if(!root?.classList.contains('active'))return;
  const series=DATA.fitness.daily||[],last=series.at(-1),peak=series.find(r=>r.score===100);
  const chart=root.querySelector('.score-history-card'),load=document.querySelector('#fitness-load');
@@ -595,33 +627,31 @@ function formPanel(w,edit,key,blocked){
  if(!board){board=document.createElement('div');board.id='fm-board';chart.after(board);board.after(load)}
  let hero=root.querySelector('#fm-top');
  if(!hero){hero=document.createElement('div');hero.id='fm-top';chart.before(hero)}
- root.querySelector('.score-page-head p').textContent='Tu entrenamiento acumulado y cómo afrontar el día.';
- chart.querySelector('h2').textContent='Evolución de tu entrenamiento';
- chart.querySelector('.score-scale-note p').textContent='El 100 % corresponde a tu mayor acumulación de entrenamiento. Puedes mejorar tu marca aunque baje este índice. La mitad depende de dos medidas de carga que pierden la mitad de su peso cada 7 y 35 días. En los últimos 28 días cuentan también la carga total (20 %), los días activos (20 %) y la carga por minuto (10 %). Se usa el esfuerzo registrado o se estima con duración, deporte, pulso y valoraciones disponibles. Cada medida se compara con su máximo histórico.';
- function update(){
-  const base=trainingServerPlan?.current?.plans?.[key];
-  let plan=base;
-  try{if(!base?.unavailable)plan=JSON.parse(localStorage.getItem('athleteTrainingOverridesV1')||'{}')[key]||base}catch{}
-  const [title,reason]=formAdvice(w,plan,blocked,key);
-  hero.innerHTML=`<style>
-  #fitness-load,#fitness .score-history-table{display:none!important}
-  #fm-top{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;margin:18px 0}
-  #fm-top article{min-width:0;display:flex;align-items:center;gap:22px;border-radius:24px;padding:clamp(18px,3vw,34px);background:linear-gradient(115deg,#182c38,#101d27);border:1px solid #354c55}
-  #fm-top article+article{display:block;background:linear-gradient(125deg,#243824,#142523);border-color:#415d39}
-  #fm-top small{letter-spacing:.13em;color:#c9fa87;font-size:11px;font-weight:700}
-  #fm-top h2{font-size:clamp(21px,2vw,29px);letter-spacing:-.04em;margin:9px 0;overflow-wrap:anywhere}
-  #fm-top p{color:#c1d2d4;font-size:14px;line-height:1.55;margin:6px 0}
-  #fm-top strong{flex:none;display:grid;place-items:center;width:clamp(92px,10vw,148px);aspect-ratio:1;border-radius:50%;font-size:clamp(24px,3vw,40px);letter-spacing:-.055em;background:radial-gradient(closest-side,#142530 84%,transparent 86%),conic-gradient(#c9fa87 ${last?.score||0}%,#334853 0)}
-  #fm-top button,#fm-board button[data-profile]{display:inline-flex;align-items:center;gap:10px;background:#d0f998;color:#142520;padding:12px 18px;border-radius:14px;font-weight:700;border:0;cursor:pointer;min-height:44px}
-  #fm-top button{margin-top:10px}
-  #fm-board button[data-profile]{background:#203a4c;color:#b9e2ff;border:1px solid #406074}
-  @media(max-width:850px){#fm-top{grid-template-columns:1fr}#fm-top article{gap:14px}}
-  </style><article><strong>${last&&peak?last.score+'%':'—'}</strong><div><small>BASE ACUMULADA</small><h2>De tu pico histórico</h2><p>${last?last.active_days_28+' días activos en 28':'Sin sesiones'}${peak?'<br>Máximo · '+dateLabel(peak.date):''}</p></div></article>
-  <article><small>HOY · ORIENTACIÓN</small><h2>${esc(title)}</h2><p>${esc(reason)}</p><button>Ver mi plan →</button></article>`;
-  hero.querySelector('button').onclick=()=>{navTo('training');document.getElementById('training-view-plan')?.click()};
- }
- update();
- if(!trainingServerPlan&&!trainingPlanLoading)loadTrainingServerPlan().then(()=>{if(hero.isConnected&&root.classList.contains('active')&&trainingServerPlan)update()});
+ root.querySelector('.score-page-head p').textContent='Rendimiento, continuidad y carga de entrenamiento.';
+ chart.querySelector('h2').textContent='Tu curva de forma';
+ chart.querySelector('.score-scale-note').innerHTML=`<summary>¿Cómo se calcula el porcentaje?</summary><p>El 100 % es tu mejor combinación histórica. Pesos de referencia con todos los datos disponibles</p><p>5 km · 25 % ⁄ 10 km · 15 % ⁄ tramos rápidos · 15 % ⁄ ritmo a pulso similar · 15 % ⁄ bici · 10 % ⁄ carga sostenida · 20 %.</p>
+ <p>Cada velocidad se compara con su máximo histórico. Si falta una medida, se reparten sus puntos proporcionalmente. Durante 42 días conservamos la mejor marca. Después, cada 35 días se reduce a la mitad su ventaja sobre la medición más reciente. Sin nuevas mediciones se mantiene la última. El histórico se recalcula al importar sesiones y puede cambiar si mejoras tus máximos.</p>
+ <p>Solo usamos rendimiento exterior con GPS. Para las series buscamos de 3 a 5 tramos rápidos separados de 3 minutos. Para el pulso elegimos el grupo más numeroso de carreras continuas de al menos 20 minutos con hasta 4 ppm de diferencia. La bici usa velocidad en salidas de 20 a 60 km con pocas paradas. Viento, grupo y terreno pueden alterar los resultados.</p>
+ <p>La carga sostenida incluye todos los deportes. Se calcula con esfuerzo relativo o con duración, deporte, pulso o valoración disponibles. Cada sesión conserva la mitad de su peso al cabo de 35 días. Sin mediciones de rendimiento solo se puede estimar la carga.</p>`;
+ const refs=Object.entries(last?.evidence||{}),prev=series.at(-29),delta=prev?last.score-prev.score:null;
+ const fresh=refs.filter(([,s])=>s.age<=42).length;
+ hero.innerHTML=`<style>
+ #fitness-load,#fitness .score-history-table{display:none!important}
+ #fm-top{margin:18px 0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+ #fm-top article,.fit-signals>div{border-radius:22px;border:1px solid #334956;padding:clamp(16px,2vw,28px);background:linear-gradient(125deg,#182e39,#111e29);min-width:0}
+ #fm-top article:first-of-type{display:flex;align-items:center;gap:18px;background:linear-gradient(120deg,#223928,#10252c)}
+ #fm-top small,.fit-signals small{font-size:11px;font-weight:650;letter-spacing:.07em;color:#c9fa87;text-transform:uppercase}
+ #fm-top h2{margin:6px 0;font-size:clamp(20px,2vw,28px);letter-spacing:-.04em}
+ #fm-top p,.fit-signals span{font-size:13px;line-height:1.55;color:#bed1da;margin:6px 0}
+ #fm-top strong{flex:none;display:grid;place-items:center;width:clamp(90px,9vw,140px);aspect-ratio:1;border-radius:50%;font-size:clamp(23px,3vw,38px);letter-spacing:-.05em;background:radial-gradient(closest-side,#142530 84%,transparent 86%),conic-gradient(#c9fa87 ${last?.score||0}%,#334853 0)}
+ .fit-signals{grid-column:1/-1;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
+ .fit-signals>div{padding:18px;display:grid;gap:5px;border-top:3px solid var(--tone)}
+ .fit-signals b{font-size:24px;letter-spacing:-.04em}.fit-signals small{color:var(--tone)}
+ #fm-board button[data-profile]{background:#203a4c;color:#b9e2ff;border:1px solid #406074;display:inline-flex;align-items:center;gap:9px}
+ </style>
+ <article><strong>${last&&peak?last.score+'%':'—'}</strong><div><small>${refs.length?'Forma estimada':'Solo carga'}</small><h2>${delta===null?'Primeras semanas':delta===0?'Estable':(delta>0?'+':'')+delta+(Math.abs(delta)===1?' punto':' puntos')}</h2><p>${prev?'Hace 28 días · '+prev.score+' %<br>':''}${fresh} de 5 referencias actualizadas en 42 días</p></div></article>
+ <article><small>Carga · últimos 7 días</small><h2>${w.loadChange==null?'Creando referencia':!w.loadChange?'En tu media':Math.abs(w.loadChange)+' % '+(w.loadChange>0?'por encima':'por debajo')}</h2><p>Frente a tu media semanal de las 4 semanas anteriores. Cada minuto cuenta más si valoras el esfuerzo por encima de 5/10 y menos si queda por debajo.</p><small>${w.recentRows.filter(r=>r.rpe).length} de ${w.recentRows.length} sesiones valoradas</small><details style="margin-top:9px"><summary>Cómo se cuenta la carga semanal</summary><p>Multiplicamos los minutos por el esfuerzo dividido entre 5, con un mínimo de 0,5 y un máximo de 1,5. Sin valoración se cuentan los minutos tal cual. Esta comparación semanal es independiente del índice.</p></details></article>
+ <div class="fit-signals">${refs.map(([k,s])=>`<div style="--tone:${k==='ride'?'#69def7':k==='pulse'?'#65dac2':k==='fast'?'#c3afff':'#ff91ae'}"><small>${fitnessNames[k]}</small><b>${fitnessStat(k,s)}</b><span>${s.hr?s.hr+' ppm · ':s.reps?s.reps+' tramos · ':s.km?Math.round(s.km)+' km · ':''}${dateLabel(s.date)}${last.date&&series.length-1-s.i>42?' · histórica':''}</span></div>`).join('')}</div>`;
  const display=m=>Math.floor(m/60)?Math.floor(m/60)+' h '+Math.round(m%60)+' min':m+' min';
  const groups=[['Run','Carrera','#ff86ab'],['Ride','Bici','#ffda67'],['Weight Training','Fuerza','#80c8ff'],['other','Otros','#b4a1ff']];
  function draw(offset){
@@ -637,7 +667,7 @@ function formPanel(w,edit,key,blocked){
   const bands=[['Suave · 1–3','#68d9c6',1,3],['Medio · 4–7','#ffcf69',4,7],['Alto · 8–10','#ff879e',8,10],['Sin valorar','#91a3b4',0,0]].map(([label,color,lo,hi])=>({label,color,min:sum(week.filter(r=>r.rpe>=lo&&r.rpe<=hi))})).filter(b=>b.min);
   board.innerHTML=`<section class="fm-week"><div class="fm-head"><div><small>TRABAJO REAL · ${date(end-6)} – ${date(end)}</small><h2>${display(total)} · ${week.length} sesiones</h2></div>
   <div class="fm-pick"><button data-prev aria-label="Siete días antes">←</button><button data-now>Hoy</button><button data-next aria-label="Siete días después" ${offset?'':'disabled'}>→</button></div></div>
-  <p>${total===sum(prior)?'Mismo tiempo':Math.abs(total-sum(prior))+' min '+(total>sum(prior)?'más':'menos')} que los 7 días previos · ${hard} sesiones con esfuerzo 8–10/10${unrated?' · '+unrated+' sin valorar':''}</p>
+  <p>${total===sum(prior)?'Mismo tiempo':Math.abs(total-sum(prior))+' min '+(total>sum(prior)?'más':'menos')} que los 7 días previos · ${hard} ${hard===1?"sesión":"sesiones"} con esfuerzo 8–10/10${unrated?' · '+unrated+' sin valorar':''}</p>
   <div class="fm-sports">${blocks.map(b=>`<div style="--sport:${b.color}"><small>${b.label} · ${b.rows.length}</small><strong>${display(b.min)}</strong><i style="width:${100*b.min/Math.max(1,b.min,b.before)}%"></i><i style="width:${100*b.before/Math.max(1,b.min,b.before)}%"></i><span>Antes · ${display(b.before)}</span></div>`).join('')}</div>
   ${bands.length?`<div style="margin:22px 0"><small>Tiempo por esfuerzo percibido</small><div style="display:flex;gap:3px;border-radius:10px;overflow:hidden;height:10px;margin:12px 0">${bands.map(b=>`<i style="flex:${b.min};background:${b.color}"></i>`).join('')}</div><div class="fm-factors">${bands.map(b=>`<span><b style="color:${b.color}">●</b> ${b.label} · ${display(b.min)}</span>`).join('')}</div></div>`:''}
   <details><summary>Ver sesiones y esfuerzo</summary>${week.sort((a,b)=>b.d-a.d).map((r,i)=>`<button data-session="${i}">${date(r.d)} · ${esc(sportName(r.a.sport))} · ${Math.round(r.minutes)} min · ${r.rpe?r.rpe+'/10':'Valorar'} ↗</button>`).join('')}</details></section>
@@ -704,14 +734,14 @@ function renderRecords(){
   const extra=r=>selected==='speed'?time(r.a.moving_s)+' en movimiento':speed(r);
   const gap=r=>timed&&Math.round(r.value)>Math.round(rows[0].value)?'+'+time(Math.round(r.value)-Math.round(rows[0].value)):'';
   const date=r=>esc(dateLabel(r.a.date.slice(0,10)));
-  const podium=(r,i)=>`<button data-result="${i}" class="pr-medal" style="--metal:${['#ffe297','#d1e4f9','#ffb18e'][i]}">
-    <span class="pr-cap"><b>${i+1}</b>${['Récord personal','Plata','Bronce'][i]}<i>↗</i></span>
+  const podium=(r,i)=>`<button data-result="${i}" class="pr-medal" style="--metal:${['#ffda60','#d9e6f4','#ff9c62'][i]}">
+    <span class="pr-cap"><b>${i+1}</b>${['Oro · Récord','Plata','Bronce'][i]}<i>↗</i></span>
     <strong>${result(r)}</strong><span class="pr-speed">${extra(r)}</span>
     <span class="pr-foot">${date(r)}<em>${gap(r)}</em></span></button>`;
   const line=(r,i)=>`<button class="pr-row" data-result="${i}"><b>${i+1}</b>
     <span>${date(r)}<small>${number(r.a.distance_km)} km · ${timed&&!r.full?'Tramo':'Sesión'}</small></span>
     <span class="pr-speed">${extra(r)}</span><strong>${result(r)}<em>${gap(r)}</em></strong><i>↗</i></button>`;
-  root.style.setProperty('--race-accent',bike?'#ffe177':'#ff9bb9');
+  root.style.setProperty('--race-accent',bike?'#5adff6':'#ff799f');
   root.innerHTML=`<style>
   #records .pr-cap,#records .pr-foot{display:flex;align-items:center;gap:10px}
   #records .fm-pick{background:#09151c;border:1px solid #2a414b;padding:5px;border-radius:18px}
@@ -722,7 +752,7 @@ function renderRecords(){
   #records .pr-types button{font-size:13px;min-height:40px}
   #records .pr-types button:not([aria-pressed=true]){background:transparent}
   #records .pr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:16px 0}
-  #records .pr-medal{display:grid;gap:10px;text-align:left;overflow:hidden;padding:clamp(16px,1.7vw,25px);border-radius:23px;border:1px solid color-mix(in srgb,var(--metal) 34%,#132332);background:repeating-radial-gradient(circle at 112% 104%,transparent 0 11px,#ffffff08 12px 13px,transparent 14px 21px),radial-gradient(ellipse at right top,color-mix(in srgb,var(--metal) 17%,transparent),transparent 80%),#13202d}
+  #records .pr-medal{box-shadow:inset 0 4px var(--metal);display:grid;gap:10px;text-align:left;overflow:hidden;padding:clamp(16px,1.7vw,25px);border-radius:23px;border:1px solid color-mix(in srgb,var(--metal) 34%,#132332);background:repeating-radial-gradient(circle at 112% 104%,transparent 0 11px,#ffffff08 12px 13px,transparent 14px 21px),radial-gradient(ellipse at right top,color-mix(in srgb,var(--metal) 17%,transparent),transparent 80%),#13202d}
   #records .pr-medal:first-child{background:repeating-radial-gradient(circle at 112% 100%,transparent 0 12px,#ffffff0e 13px 15px,transparent 16px 24px),linear-gradient(115deg,#182729,#3f3925);border-color:#cfad5b}
   #records .pr-cap{font-size:11px;text-transform:uppercase;letter-spacing:.11em;color:var(--metal)}
   #records .pr-cap b,#records .pr-row b{background:var(--metal,#223440);color:#13202c;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:15px;letter-spacing:0}

@@ -1440,14 +1440,11 @@ function recalculateFitnessFromActivities(){
     const items=bucket.items,dayHours=items.reduce((sum,v)=>sum+v.durationMin,0)/60;
     series.push({date:k,week:"",through:k,month:k.slice(0,7),sessions:items.length,hours:dayHours,run:items.filter(v=>v.a.sport==="Run").reduce((sum,v)=>sum+(Number(v.a.distance_km)||0),0),ride:items.filter(v=>v.a.sport==="Ride").reduce((sum,v)=>sum+(Number(v.a.distance_km)||0),0),day_load:bucket.load,acute_load:shortLoad,chronic_load:longLoad,load_28:recentLoad,active_days_28:activeDays,sessions_28:recent.length,intensity_28:intensityRate});
   }
-  const maxOf=field=>Math.max(0,...series.map(v=>Number(v[field])||0));
-  const maxima={acute_load:maxOf("acute_load"),chronic_load:maxOf("chronic_load"),load_28:maxOf("load_28"),active_days_28:maxOf("active_days_28"),intensity_28:maxOf("intensity_28")};
-  for(const row of series){row.raw_score=.25*(row.acute_load/(maxima.acute_load||1))+.25*(row.chronic_load/(maxima.chronic_load||1))+.20*(row.load_28/(maxima.load_28||1))+.20*(row.active_days_28/(maxima.active_days_28||1))+.10*(row.intensity_28/(maxima.intensity_28||1))}
-  const peak=Math.max(.000001,...series.map(v=>v.raw_score));for(const row of series)row.score=Math.round(100*row.raw_score/peak);
+  scorePerformance(series,normalizedActivities.map(v=>v.a));
   const monday=d=>{const v=new Date(d);v.setDate(v.getDate()-((v.getDay()+6)%7));return key(v)};
   const aggregate=(field,periodKey)=>{const map=new Map();for(const row of series){const k=periodKey(row),v=map.get(k)||{[field]:k,through:row.date,scoreTotal:0,days:0,sessions:0,hours:0,run:0,ride:0};v.scoreTotal+=row.score;v.days++;v.sessions+=row.sessions;v.hours+=row.hours;v.run+=row.run;v.ride+=row.ride;v.through=row.date;map.set(k,v)}return[...map.values()].map(v=>({[field]:v[field],through:v.through,score:Math.round(v.scoreTotal/Math.max(1,v.days)),sessions:v.sessions,hours:v.hours,run:v.run,ride:v.ride}))};
   const weekly=aggregate("week",row=>monday(new Date(row.date+"T12:00:00"))),monthly=aggregate("month",row=>row.month),best=series.reduce((top,row)=>row.score>top.score?row:top,series[0]),current=series.at(-1);
-  DATA.fitness={...(DATA.fitness||{}),current:{...current},best_day:best.date,best_block:best.date,daily:series,weekly,monthly,definition:"Índice diario compuesto: carga reciente de 7 días (25%), carga crónica de 35 días (25%), carga total de 28 días (20%), días activos de 28 días (20%) e intensidad media de 28 días (10%). Los componentes se comparan con sus máximos históricos y el índice se normaliza a 100 en el mejor día observado. La carga usa el esfuerzo relativo de la actividad; si no existe, se estima con duración, pulso y esfuerzo percibido."};
+  DATA.fitness={...(DATA.fitness||{}),current:{...current},best_day:best.date,best_block:best.date,daily:series,weekly,monthly,definition:"Forma relativa según marcas, intervalos, ritmo a pulso similar, ciclismo y carga sostenida."};
 }
 
 function renderAnnualActivityCalendar(requestedYear=null){
@@ -1468,7 +1465,7 @@ function renderScoreHistory(mode="daily"){
   renderFitnessLoad();
   document.querySelectorAll("[data-score-period]").forEach(b=>b.classList.toggle("active",b.dataset.scorePeriod===mode));
   const daily=DATA.fitness.daily||[],series=mode==="daily"?daily:mode==="weekly"?DATA.fitness.weekly:DATA.fitness.monthly,current=daily.at(-1),first=daily[0],best=DATA.fitness.best_day||current?.date;
-  const captions={daily:"Toca un día para ver qué cambió. El 100 % es tu máximo de entrenamiento acumulado.",weekly:"Media diaria de cada semana · recalculada desde las sesiones",monthly:"Media diaria de cada mes · recalculada desde las sesiones"};
+  const captions={daily:"Toca un día para ver qué cambió. El 100 % es tu mejor combinación histórica.",weekly:"Media diaria de cada semana · recalculada desde las sesiones",monthly:"Media diaria de cada mes · recalculada desde las sesiones"};
   document.getElementById("score-chart-caption").textContent=captions[mode]||captions.daily;
   document.getElementById("fitness-peak").textContent=daily.some(r=>r.score>0)?"100%":"—";
   document.getElementById("score-page-current").style.setProperty("--score",(current?.score||0)+"%");
