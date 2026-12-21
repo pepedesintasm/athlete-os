@@ -660,6 +660,21 @@ class Handler(BaseHTTPRequestHandler):
         try:
             access = ensure_access_token(email)
             if url.path == "/api/strava/activity-match":
+                if parse_qs(url.query).get("review")==["ride-records"]:
+                    after=max(0,int(parse_qs(url.query).get("after",["0"])[0]))
+                    rides={}
+                    for page in range(1,21):
+                        query=urlencode({"after":after,"page":page,"per_page":200})
+                        rows=request_json(f"https://www.strava.com/api/v3/athlete/activities?{query}", headers={"Authorization": f"Bearer {access}"})
+                        if not isinstance(rows,list):raise ValueError("No se pudo leer el calendario.")
+                        for row in rows:
+                            a=normalize_activity(row)
+                            if a["sport"]=="Ride":
+                                rides[a["strava_id"]]={k:a[k] for k in ("date","strava_id","distance_km","moving_s")}
+                        if len(rows)<200:
+                            self.send_json(200,{"rides":list(rides.values())})
+                            return
+                    raise ValueError("Historial demasiado extenso para una sola revisión.")
                 if parse_qs(url.query).get("review")==["ride-gps"]:
                     rides=[]
                     for page in range(1,6):
@@ -678,6 +693,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.match_activity(access, parse_qs(url.query))
             else:
                 activity_id = url.path.split("/")[-2]
+                if parse_qs(url.query).get("review")==["ride-records"]:
+                    query=urlencode({"keys":"time,distance","key_by_type":"true"})
+                    streams=request_json(f"https://www.strava.com/api/v3/activities/{activity_id}/streams?{query}",headers={"Authorization":f"Bearer {access}"})
+                    if not isinstance(streams,dict):raise ValueError("Formato de parciales desconocido.")
+                    times=streams.get("time",{}).get("data",[])
+                    meters=streams.get("distance",{}).get("data",[])
+                    self.send_json(200,{"samples":list(zip(times,meters)) if len(times)==len(meters) else []})
+                    return
                 query = urlencode({"keys": "time,heartrate,cadence,distance,altitude,velocity_smooth,watts,latlng", "key_by_type": "true"})
                 details = request_json(f"https://www.strava.com/api/v3/activities/{activity_id}", headers={"Authorization": f"Bearer {access}"})
                 try:

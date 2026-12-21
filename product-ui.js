@@ -600,7 +600,7 @@ function formPanel(w,edit){
  }
  draw(0);
 }
-function effortRanks(activities,sport,distances){
+function effortRanks(activities,sport,distances,saved=null){
  const lists=Object.fromEntries([...distances,'distance','duration','climb','speed'].map(d=>[d,[]])),seen=new Set();
  const bike=sport==='Ride';
  for(const a of activities){
@@ -614,6 +614,8 @@ function effortRanks(activities,sport,distances){
   const valid=pts.length>=10&&pts.every(Array.isArray)&&Math.abs(pts.at(-1)[1]-km*1000)<=km*60;
   for(const distance of distances){
    if(km<distance*.94)continue;
+   const recorded=bike&&saved&&storedRideMarks(a,saved)?.[distance];
+   if(Number.isFinite(recorded)&&recorded>0){lists[distance].push({a,value:recorded});continue}
    let best=Infinity,j=0;
    if(valid)for(let i=1;i<pts.length;i++){
     const [t,d]=pts[i],[u,s]=pts[i-1],dt=t-u;
@@ -640,18 +642,30 @@ function renderRecords(){
  const title=k=>labels[k]||number(k)+' km';
  function draw(rebuild){
   const bike=sport==='Ride';
-  if(rebuild)lists=effortRanks(DATA.activities,sport,distances[sport]);
+  if(rebuild)lists=effortRanks(DATA.activities,sport,distances[sport],readStravaActivitySummaries());
   const keys=[...distances[sport],'distance','duration','climb','speed'].filter(k=>lists[k].length);
   if(!keys.includes(selected))selected=keys[0];
   const timed=typeof selected==='number',rows=(lists[selected]||[]).filter(r=>!exact||!r.full).slice(0,10);
   const result=r=>timed?(r.full?'≈ ':'')+time(r.value):selected==='duration'?time(r.value):number(r.value)+({distance:' km',climb:' m',speed:' km/h'}[selected]);
   const speed=r=>{const k=timed&&!r.full?selected:r.a.distance_km,t=timed?r.value:r.a.moving_s;return t>0?bike?number(k*3600/t)+' km/h':time(t/k)+'/km':''};
   root.innerHTML=`<div class="fm-head"><div><small>TU HISTORIAL · TOP 10</small><h1>Récords</h1></div><div class="fm-pick"><button data-run aria-pressed="${!bike}">Carrera</button><button data-bike aria-pressed="${bike}">Bici</button></div></div>
+  ${bike?'<div class="fm-head"><button data-repair>Recuperar parciales de Strava</button><span role="status" data-progress></span></div>':''}
   <div class="fm-keys">${keys.map((k,i)=>`<button data-rank="${i}" aria-pressed="${selected===k}">${title(k)}</button>`).join('')}</div>
   ${rows.length?`<section class="fm-winner" style="--sport:${bike?'#ffe383':'#ffa6c3'}"><small>★ &nbsp; MEJOR MARCA · ${title(selected)}</small><strong>${result(rows[0])}</strong><span>${speed(rows[0])} · ${esc(dateLabel(rows[0].a.date.slice(0,10)))}</span></section>`:''}
   <div class="fm-head"><h2>${rows.length?'Top '+rows.length:'Sin registros comparables'}</h2>${timed?`<button data-exact aria-pressed="${exact}">Solo tramos medidos</button>`:''}</div>
   <p>${timed?'Una marca por actividad. ≈ indica el tiempo de la sesión completa a ±0,5 % de la distancia, sin parcial exacto.':selected==='speed'?'Media en movimiento desde '+(bike?'10 km':'1 km')+'.':'Datos de la actividad completa.'} Incluye interior y exterior.</p>
   ${rows.map((r,i)=>`<button class="fm-rank" data-result="${i}"><b>${i+1}</b><span>${esc(dateLabel(r.a.date.slice(0,10)))}<small>${number(r.a.distance_km)} km · ${timed?r.full?r.a.elapsed_s?'Tiempo total':'En movimiento':'Tramo medido':speed(r)}</small></span><strong>${result(r)}</strong>↗</button>`).join('')}`;
+  const repair=root.querySelector('[data-repair]');
+  if(repair){
+   const report=text=>{const el=root.querySelector('[data-progress]');if(el)el.textContent=text};
+   repair.disabled=rideReviewRunning;
+   report(DATA.activities.filter(a=>a.sport==='Ride').length+' de bici · '+DATA.activities.length+' actividades');
+   repair.onclick=async()=>{
+    repair.disabled=true;
+    try{const msg=await reviewRideMarks(distances.Ride,report);draw(true);report(msg)}
+    catch(e){draw(true);report(e.message||'Revisión interrumpida. Puedes reanudarla.')}
+   };
+  }
   root.querySelector('[data-run]').onclick=()=>{sport='Run';selected=5;draw(true)};
   root.querySelector('[data-bike]').onclick=()=>{sport='Ride';selected=20;draw(true)};
   root.querySelectorAll('[data-rank]').forEach((b,i)=>b.onclick=()=>{selected=keys[i];draw(false)});
@@ -659,4 +673,72 @@ function renderRecords(){
   root.querySelectorAll('[data-result]').forEach((b,i)=>b.onclick=()=>{navTo('activities');showActivity(DATA.activities.indexOf(rows[i].a))});
  }
  draw(true);
+}
+function matchRecordRides(local,remote,saved,matches){
+ const pairs=[],used=new Map(),keys=new Map();
+ for(const a of local){
+  const key=activityNoteKey(a);
+  keys.set(key,(keys.get(key)||0)+1);
+  const known=String(a.strava_id||saved[key]?.strava_id||matches[key]||'');
+  const choices=remote.filter(r=>{
+   if(known&&known!==String(r.strava_id))return false;
+   if(!/^\d+$/.test(r.strava_id)||!a.date||!r.date)return false;
+   const same=a.date.slice(0,10)===r.date.slice(0,10);
+   return (same||known&&Math.abs(Date.parse(a.date)-Date.parse(r.date))<86400000)&&
+     Math.abs(a.moving_s-r.moving_s)<=Math.max(90,a.moving_s*.025)&&
+     Math.abs(a.distance_km-r.distance_km)<=Math.max(.15,a.distance_km*.015);
+  });
+  if(choices.length!==1)continue;
+  const id=String(choices[0].strava_id);
+  used.set(id,(used.get(id)||0)+1);
+  pairs.push({key,id,a});
+ }
+ return pairs.filter(p=>used.get(p.id)===1&&keys.get(p.key)===1);
+}
+function storedRideMarks(a,saved){
+ const row=saved[activityNoteKey(a)],marks=row?.rideMarks;
+ return marks?.version===1&&String(a.strava_id||row.strava_id)===marks.id?marks.times:null;
+}
+let rideReviewRunning=false;
+async function reviewRideMarks(distances,report){
+ if(rideReviewRunning)return;
+ rideReviewRunning=true;
+ const source=DATA.activities,rides=source.filter(a=>a.sport==='Ride'&&a.distance_km>=.995&&a.source!=='Manual');
+ const fingerprint=rows=>JSON.stringify(rows.map(a=>[activityNoteKey(a),a.strava_id||'']).sort());
+ const before=fingerprint(source);
+ const check=()=>{if(source!==DATA.activities||before!==fingerprint(DATA.activities)||!document.body.classList.contains('authenticated'))throw Error('El historial ha cambiado. Vuelve a revisar.')};
+ async function get(url){
+  const res=await fetch(url),body=await res.json();check();
+  if(!res.ok){if(res.status===404)return null;throw Error(body.error||'No se pudo leer Strava.')}
+  return body;
+ }
+ try{
+  await window.flushAthleteStateSync();check();
+  report('Consultando '+rides.length+' actividades de bici…');
+  const start=Math.min(...rides.map(a=>Date.parse(a.date.slice(0,10))).filter(Number.isFinite));
+  if(!Number.isFinite(start))return 'Sin actividades de bici que revisar.';
+  const data=await get('/api/strava/activity-match?review=ride-records&after='+Math.floor(start/1000-172800));
+  if(!Array.isArray(data?.rides))throw Error('No se pudo leer el historial de Strava.');
+  const pairs=matchRecordRides(rides,data.rides,readStravaActivitySummaries(),JSON.parse(localStorage.getItem('athleteStravaActivityMatchesV1')||'{}'));
+  let added=0,existing=0,missing=0;
+  for(const [i,{a,id,key}] of pairs.entries()){
+   if(storedRideMarks(a,readStravaActivitySummaries())){existing++;continue}
+   report('Revisando '+(i+1)+' de '+pairs.length+' · '+added+' recuperadas');
+   const body=await get('/api/strava/activity/'+id+'/streams?review=ride-records');
+   const samples=body?.samples;
+   if(!Array.isArray(samples)||samples.length<10){missing++;continue}
+   const ranks=effortRanks([{...a,strava_id:id,samples}],'Ride',distances);
+   const times={};
+   for(const k of distances){const hit=ranks[k][0];if(hit&&!hit.full)times[k]=hit.value}
+   if(!Object.keys(times).length){missing++;continue}
+   check();
+   const saved=readStravaActivitySummaries();
+   const merged={...saved,[key]:{...saved[key],strava_id:id,rideMarks:{version:1,id,times}}};
+   localStorage.setItem('athleteStravaActivitySummariesV1',JSON.stringify(merged));cachedStravaActivitySummaries=merged;
+   added++;
+   if(added%8===0)await window.flushAthleteStateSync();
+  }
+  await window.flushAthleteStateSync();check();
+  return added+' recuperadas · '+existing+' ya revisadas · '+missing+' sin parciales válidos · '+(rides.length-pairs.length)+' sin coincidencia única · '+source.length+' actividades, sin cambios de identificadores.';
+ }finally{rideReviewRunning=false}
 }
