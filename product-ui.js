@@ -568,90 +568,136 @@ function scorePerformance(series,activities){
   if(speed<5||speed>24)continue;
   const m=Array.isArray(a.samples)&&a.samples.every(Array.isArray)?measuredRunWindows(a):{fast:[]};
   for(const d of [5,10]){
-   const seconds=(d===5?m.five:m.ten)||(km>=d&&km<=d*1.01?t:0);
+   const seconds=(d===5?m.five:m.ten)||(km===d?t:0);
    if(seconds>=150*d)add('run'+d,d*3600/seconds);
   }
   if(m.fast.length>=3)add('fast',m.fast.reduce((v,x)=>v+3600/x.pace,0)/m.fast.length,{reps:m.fast.length});
   else if(t>=1200&&hr>=110&&hr<=190&&a.moving_s>=.97*t&&!(a.elevation_m/km>18))
    pulse.push({i,hr,speed});
  }
- // Compare runs within one shared HR band, keeping distinct days as evidence.
- const band=pulse.map(p=>pulse.filter(q=>Math.abs(p.hr-q.hr)<=2)).sort((a,b)=>b.length-a.length)[0]||[];
- if(new Set(band.map(p=>p.i)).size>=2)for(const p of band)samples.push({...p,kind:'pulse',value:p.speed});
- const weights={run5:25,run10:15,fast:15,pulse:15,ride:10};
- const maxLoad=Math.max(1,...series.map(r=>r.chronic_load));
- const pools=Object.entries(weights).map(([kind,weight])=>{
-  const rows=samples.filter(s=>s.kind===kind).sort((a,b)=>a.i-b.i);
-  return {kind,weight,rows,max:Math.max(0,...rows.map(v=>v.value)),active:[],index:0};
- });
- for(const [i,r] of series.entries()){
-  let points=20*r.chronic_load/maxLoad,total=20;
-  r.evidence={};
-  for(const pool of pools){
-   while(pool.rows[pool.index]?.i===i)pool.active.push(pool.rows[pool.index++]);
-   // Fade older results into the most recent measured effort. No cliff at 28 days.
-   const latest=pool.active.at(-1);
-   if(!latest||(pool.kind==='pulse'&&pool.active[0].i===latest.i))continue;
-   let best=latest,value=latest.value;
-   for(const s of pool.active){
-    const v=latest.value+(s.value-latest.value)*Math.pow(.5,Math.max(0,i-s.i-42)/35);
-    if(v>value){best=s;value=v}
-   }
-   r.evidence[pool.kind]={...best,date:series[best.i].date,age:i-latest.i,ratio:value/pool.max};
-   points+=pool.weight*value/pool.max;total+=pool.weight;
-  }
-  r.raw_score=points/total;
+ // Preserve observations on their actual dates. No imputed efforts on rest days.
+ for(const row of series)row.evidence={};
+ for(const p of pulse)samples.push({...p,kind:'pulse',value:p.speed});
+ for(const s of samples){
+  const r=series[s.i];
+  if(!r.evidence[s.kind]||r.evidence[s.kind].value<s.value)r.evidence[s.kind]={...s,date:r.date};
  }
- const peak=Math.max(.000001,...series.map(r=>r.raw_score));
- for(const r of series)r.score=Math.round(100*r.raw_score/peak);
 }
 function fitnessStat(kind,s){
+ if(!s)return '—';
  const seconds=Math.round((kind==='run5'?5:kind==='run10'?10:1)*3600/s.value);
  return kind==='ride'?s.value.toFixed(1).replace('.',',')+' km/h':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+(kind.startsWith('run')?'':' /km');
 }
-const fitnessNames={run5:'5 km',run10:'10 km',fast:'Tramos de 3 min',pulse:'Ritmo a pulso similar',ride:'Bici · 20–60 km'};
-function formDetail(key){
- const series=DATA.fitness.daily,i=series.findIndex(v=>v.date===key),r=series[i],p=series[i-1];
- if(!r)return '';
- const changes=Object.entries(r.evidence||{}).filter(([k,s])=>s.i===i||s.ratio!==p?.evidence?.[k]?.ratio);
- const reason=changes.map(([k,s])=>s.i===i?fitnessNames[k]+' · '+fitnessStat(k,s):fitnessNames[k]+' · cambia el peso de marcas anteriores').join(' · ');
- return `<div class="fm-date"><b>${dateLabel(key)}</b><strong style="color:#cefa90">${p?p.score+' % → ':''}${r.score} %</strong></div>
- <p>${reason||'Sin cambios en las referencias de rendimiento.'} ${!p?'':r.chronic_load>p.chronic_load?'Sube la carga sostenida.':r.chronic_load<p.chronic_load?'Los entrenamientos anteriores pierden peso.':''}</p>
- <small>${Math.round(r.hours*60)} min registrados · ${r.active_days_28} días activos en 28</small>`;
+function formComparison(series,kind){
+ const end=series.length-1,all=series.map(r=>r.evidence?.[kind]).filter(Boolean);
+ const anchor=all.at(-1);
+ const comparable=kind==='pulse'?all.filter(s=>Math.abs(s.hr-anchor.hr)<=3):all;
+ const best=list=>list.reduce((a,b)=>!a||a.value<=b.value?b:a,null);
+ const period=(lo,hi)=>comparable.filter(s=>end-s.i>=lo&&end-s.i<hi);
+ const recent=period(0,42),before=period(42,84);
+ const pick=rows=>kind==='pulse'?(rows.at(-1)??null):best(rows);
+ const current=pick(recent),previous=pick(before);
+ return {all:comparable,current,previous,peak:best(comparable),recent,before,
+  gain:current&&previous?100*(current.value/previous.value-1):null};
 }
 function formPanel(w,edit){
  const root=document.querySelector('#fitness');if(!root?.classList.contains('active'))return;
- const series=DATA.fitness.daily||[],last=series.at(-1),peak=series.find(r=>r.score===100);
- const chart=root.querySelector('.score-history-card'),load=document.querySelector('#fitness-load');
+ const series=DATA.fitness?.daily||[],chart=root.querySelector('.score-history-card'),load=document.querySelector('#fitness-load');
  let board=root.querySelector('#fm-board');
  if(!board){board=document.createElement('div');board.id='fm-board';chart.after(board);board.after(load)}
  let hero=root.querySelector('#fm-top');
  if(!hero){hero=document.createElement('div');hero.id='fm-top';chart.before(hero)}
- root.querySelector('.score-page-head p').textContent='Rendimiento, continuidad y carga de entrenamiento.';
- chart.querySelector('h2').textContent='Tu curva de forma';
- chart.querySelector('.score-scale-note').innerHTML=`<summary>¿Cómo se calcula el porcentaje?</summary><p>El 100 % es tu mejor combinación histórica. Pesos de referencia con todos los datos disponibles</p><p>5 km · 25 % ⁄ 10 km · 15 % ⁄ tramos rápidos · 15 % ⁄ ritmo a pulso similar · 15 % ⁄ bici · 10 % ⁄ carga sostenida · 20 %.</p>
- <p>Cada velocidad se compara con su máximo histórico. Si falta una medida, se reparten sus puntos proporcionalmente. Durante 42 días conservamos la mejor marca. Después, cada 35 días se reduce a la mitad su ventaja sobre la medición más reciente. Sin nuevas mediciones se mantiene la última. El histórico se recalcula al importar sesiones y puede cambiar si mejoras tus máximos.</p>
- <p>Solo usamos rendimiento exterior con GPS. Para las series buscamos de 3 a 5 tramos rápidos separados de 3 minutos. Para el pulso elegimos el grupo más numeroso de carreras continuas de al menos 20 minutos con hasta 4 ppm de diferencia. La bici usa velocidad en salidas de 20 a 60 km con pocas paradas. Viento, grupo y terreno pueden alterar los resultados.</p>
- <p>La carga sostenida incluye todos los deportes. Se calcula con esfuerzo relativo o con duración, deporte, pulso o valoración disponibles. Cada sesión conserva la mitad de su peso al cabo de 35 días. Sin mediciones de rendimiento solo se puede estimar la carga.</p>`;
- const refs=Object.entries(last?.evidence||{}),prev=series.at(-29),delta=prev?last.score-prev.score:null;
- const fresh=refs.filter(([,s])=>s.age<=42).length;
+ root.querySelector('.score-page-head p').textContent='Tus marcas, el esfuerzo que te cuestan y la carga que acumulas.';
+ const defs={
+  run5:['5 km','#cefa85','Mejor tramo continuo de 5 km con GPS. Incluye entrenamientos y competiciones.'],
+  run10:['10 km','#ff92b4','Mejor tramo continuo de 10 km con GPS. Un rodaje puede quedar lejos de tu ritmo de competición.'],
+  pulse:['Pulso','#76e4c4','Último ritmo medio en carreras continuas de al menos 20 min, a ±3 ppm de la más reciente. El calor y el terreno pueden influir.'],
+  fast:['Series','#bba6ff','Media de los 3 a 5 tramos rápidos de tres minutos detectados en una sesión. Pueden diferir de las vueltas del reloj.'],
+  ride:['Bici','#68ddff','Mejor velocidad media con tiempo total en salidas de 20 a 60 km con pocas paradas. Desnivel, viento y grupo influyen.']
+ };
+ const stats=Object.fromEntries(Object.keys(defs).map(k=>[k,formComparison(series,k)]));
+ const fmtDate=s=>s?dateLabel(s.date):'Sin registro';
+ const duration=m=>(m>=60?Math.floor(m/60)+' h ':'')+Math.round(m%60)+' min';
+ const weekly=Array.from({length:8},(_,j)=>{
+  const rows=w.rows.filter(r=>r.d<=w.today-7*(7-j)&&r.d>w.today-7*(8-j));
+  return {mins:Math.round(rows.reduce((n,r)=>n+r.minutes,0)),hard:rows.filter(r=>r.rpe>=8).length,missing:rows.filter(r=>!r.rpe).length,rows};
+ });
+ const top=Math.max(1,...weekly.map(v=>v.mins));
  hero.innerHTML=`<style>
- #fitness-load,#fitness .score-history-table{display:none!important}
- #fm-top{margin:18px 0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
- #fm-top article,.fit-signals>div{border-radius:22px;border:1px solid #334956;padding:clamp(16px,2vw,28px);background:linear-gradient(125deg,#182e39,#111e29);min-width:0}
- #fm-top article:first-of-type{display:flex;align-items:center;gap:18px;background:linear-gradient(120deg,#223928,#10252c)}
- #fm-top small,.fit-signals small{font-size:11px;font-weight:650;letter-spacing:.07em;color:#c9fa87;text-transform:uppercase}
- #fm-top h2{margin:6px 0;font-size:clamp(20px,2vw,28px);letter-spacing:-.04em}
- #fm-top p,.fit-signals span{font-size:13px;line-height:1.55;color:#bed1da;margin:6px 0}
- #fm-top strong{flex:none;display:grid;place-items:center;width:clamp(90px,9vw,140px);aspect-ratio:1;border-radius:50%;font-size:clamp(23px,3vw,38px);letter-spacing:-.05em;background:radial-gradient(closest-side,#142530 84%,transparent 86%),conic-gradient(#c9fa87 ${last?.score||0}%,#334853 0)}
- .fit-signals{grid-column:1/-1;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr))}
- .fit-signals>div{padding:18px;display:grid;gap:5px;border-top:3px solid var(--tone)}
- .fit-signals b{font-size:24px;letter-spacing:-.04em}.fit-signals small{color:var(--tone)}
- #fm-board button[data-profile]{background:#203a4c;color:#b9e2ff;border:1px solid #406074;display:inline-flex;align-items:center;gap:9px}
- </style>
- <article><strong>${last&&peak?last.score+'%':'—'}</strong><div><small>${refs.length?'Forma estimada':'Solo carga'}</small><h2>${delta===null?'Primeras semanas':delta===0?'Estable':(delta>0?'+':'')+delta+(Math.abs(delta)===1?' punto':' puntos')}</h2><p>${prev?'Hace 28 días · '+prev.score+' %<br>':''}${fresh} de 5 referencias actualizadas en 42 días</p></div></article>
- <article><small>Carga · últimos 7 días</small><h2>${w.loadChange==null?'Creando referencia':!w.loadChange?'En tu media':Math.abs(w.loadChange)+' % '+(w.loadChange>0?'por encima':'por debajo')}</h2><p>Frente a tu media semanal de las 4 semanas anteriores. Cada minuto cuenta más si valoras el esfuerzo por encima de 5/10 y menos si queda por debajo.</p><small>${w.recentRows.filter(r=>r.rpe).length} de ${w.recentRows.length} sesiones valoradas</small><details style="margin-top:9px"><summary>Cómo se cuenta la carga semanal</summary><p>Multiplicamos los minutos por el esfuerzo dividido entre 5, con un mínimo de 0,5 y un máximo de 1,5. Sin valoración se cuentan los minutos tal cual. Esta comparación semanal es independiente del índice.</p></details></article>
- <div class="fit-signals">${refs.map(([k,s])=>`<div style="--tone:${k==='ride'?'#69def7':k==='pulse'?'#65dac2':k==='fast'?'#c3afff':'#ff91ae'}"><small>${fitnessNames[k]}</small><b>${fitnessStat(k,s)}</b><span>${s.hr?s.hr+' ppm · ':s.reps?s.reps+' tramos · ':s.km?Math.round(s.km)+' km · ':''}${dateLabel(s.date)}${last.date&&series.length-1-s.i>42?' · histórica':''}</span></div>`).join('')}</div>`;
+ #fitness-load,#fitness .score-history-table,#fitness .score-history-card{display:none!important}
+ #fm-top{font-variant-numeric:tabular-nums;margin:18px 0;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(270px,1fr);gap:16px}
+ #fm-top article{min-width:0;padding:clamp(17px,2vw,30px);border:1px solid #314854;border-radius:26px;background:linear-gradient(130deg,#172b36,#0c1923);overflow:hidden}
+ #fm-top article:first-of-type{background:radial-gradient(ellipse at 90% 0,color-mix(in srgb,var(--tone) 12%,transparent),transparent 65%),#0f1d26}
+ #fm-top small{font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--tone);text-transform:uppercase}
+ #fm-top h2{margin:8px 0;font-size:clamp(25px,2.4vw,36px);line-height:1.15;letter-spacing:-.05em}
+ #fm-top p,#fm-top summary,#fm-top .axis{font-size:13px;line-height:1.5;color:#b8cbd3;margin:7px 0}
+ #fm-top button{cursor:pointer;color:#d4e5e9;font:inherit;font-weight:600;background:#ffffff06;border:1px solid #ffffff14;border-radius:13px;min-height:44px;padding:8px 13px}
+ #fm-top button:hover,#fm-top button:focus-visible{border-color:var(--tone)}
+ #fm-top button[aria-pressed=true]{color:#10202a;background:var(--tone)}
+ #fm-top nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:24px}
+ #fm-top .big{font-size:clamp(45px,5vw,76px);font-weight:750;line-height:1.15;letter-spacing:-.06em}
+ #fm-top .pair{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+ #fm-top aside{border-radius:16px;background:#07121980;padding:13px 17px}
+ #fm-top aside b{font-size:22px;display:block;margin:4px 0}
+ #fm-top .timeline{position:relative;margin:20px 6px 6px;height:150px;background:repeating-linear-gradient(#abcde51a 0 1px,transparent 1px 37px)}
+ #fm-top svg{position:absolute;width:100%;height:100%;inset:0;overflow:visible}
+ #fm-top input[type=range]{width:100%;accent-color:var(--tone);margin:0;cursor:pointer}
+ #fm-top .weeks{height:142px;display:flex;align-items:end;gap:5px;margin:17px 0 4px}
+ #fm-top .weeks button{flex:1;padding:0;min-width:0;min-height:44px;height:100%;display:flex;align-items:end;border:0;background:#ffffff05;border-radius:8px}
+ #fm-top .weeks i{display:block;width:100%;border-radius:8px;background:#427588}
+ #fm-top .weeks [aria-pressed=true] i{background:linear-gradient(#72e2fb,#289bb6)}
+ #fm-top footer{padding-top:12px;margin-top:12px;border-top:1px solid #ffffff15}
+ #fm-top summary{cursor:pointer;color:var(--tone)}
+ #fm-board button[data-profile]{display:inline-flex;align-items:center;gap:10px;background:#1a3747;color:#bdeaff}
+ @media(max-width:980px){#fm-top{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:560px){#fm-top nav button{padding:7px 9px;font-size:13px;flex:auto}#fm-top aside{width:100%}#fm-top .timeline{height:112px}}
+ </style><article><nav aria-label="Indicador de rendimiento">${Object.entries(defs).map(([k,[label]])=>`<button data-kind="${k}">${label}</button>`).join('')}</nav><div data-chart></div></article>
+ <article style="--tone:#78e1f6"><small>Volumen · 8 semanas</small><h2>${duration(weekly[7].mins)}</h2><p>Entrenamiento de los últimos 7 días</p>
+ <div class="weeks">${weekly.map((v,i)=>`<button data-week="${i}" aria-label="Hace ${7-i} semanas · ${v.mins} minutos"><i style="height:${100*v.mins/top}%"></i></button>`).join('')}</div>
+ <div class="axis pair"><span>Hace 8 semanas</span><span>Hoy</span></div><aside data-volume></aside>
+ <footer><small>Carga de los últimos 7 días</small><h2>${w.loadChange==null?'Sin base suficiente':w.loadChange===0?'En tu media':Math.abs(w.loadChange)+' % '+(w.loadChange>0?'más':'menos')}</h2><p>Frente a la media semanal de las cuatro semanas anteriores.</p><details><summary>Cómo contamos el esfuerzo</summary><p>Multiplicamos cada minuto por el esfuerzo que registraste dividido entre 5, con límites de 0,5 y 1,5. Sin valoración usamos 1. Esta cifra describe el trabajo acumulado.</p></details></footer></article>`;
+ const day=d=>new Date(d*86400000).toLocaleDateString('es-ES',{day:'numeric',month:'short',timeZone:'UTC'});
+ function volume(i){
+  const v=weekly[i],end=w.today-(7-i)*7;
+  hero.querySelectorAll('[data-week]').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+  hero.querySelector('[data-volume]').innerHTML=`<small>${day(end-6)} – ${day(end)}</small><b>${v.rows.length?duration(v.mins):'Sin registros'}</b><p>${v.rows.length} sesiones · ${v.hard} con esfuerzo ≥ 8/10${v.missing?' · '+v.missing+' sin valorar':''}</p>`;
+ }
+ hero.querySelectorAll('[data-week]').forEach((b,i)=>b.onclick=()=>volume(i));volume(7);
+ function show(k){
+  const [label,color,info]=defs[k],{current,previous,all,peak,gain,recent,before}=stats[k];
+  hero.dataset.metric=k;hero.style.setProperty('--tone',color);
+  hero.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===k));
+  const box=hero.querySelector('[data-chart]'),value=s=>fitnessStat(k,s);
+  const extra=s=>!s?'':s.hr?' · '+s.hr+' ppm':s.reps?' · '+s.reps+' tramos':s.km?' · '+Math.round(s.km)+' km':'';
+  const diff=gain==null?'':(gain>0?'+':'')+gain.toFixed(1).replace('.',',')+' % de velocidad';
+  const pace=current&&k.startsWith('run')?' · '+fitnessStat('fast',current):'';
+  box.innerHTML=`<div class="pair"><div><small>${k==='pulse'?'Último ritmo a pulso similar':k==='fast'?'Mejor ritmo de series':'Mejor registro · '+label} · 42 días</small>
+  <div class="big">${value(current)}</div><p>${current?fmtDate(current)+extra(current)+pace:'Sin medición reciente'}</p></div>
+  <aside><small>42 días anteriores</small><b>${value(previous)}</b><p>${previous?fmtDate(previous)+extra(previous):'Sin referencia comparable'}</p></aside></div>
+  ${diff?`<p><b style="color:var(--tone)">${diff}</b> · ${recent.length} registros frente a ${before.length}</p>`:''}
+  <footer class="pair"><small>Histórico · ${all.length} registros</small><span>${peak?'Mejor · '+value(peak):''}</span></footer>`;
+  if(all.length){
+   const min=Math.min(...all.map(s=>s.value)),max=peak.value;
+   const pts=all.map(s=>[all.length===1?50:100*(s.i-all[0].i)/(all.at(-1).i-all[0].i),max===min?50:90-80*(s.value-min)/(max-min)]);
+   box.insertAdjacentHTML('beforeend',`<div class="timeline"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="trackShade" x2="0" y2="1"><stop stop-color="${color}" stop-opacity=".24"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+   <polygon points="0,100 ${pts.join(' ')} 100,100" fill="url(#trackShade)"/><polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+   ${pts.map(([x,y])=>`<i style="position:absolute;background:${color};border-radius:50%;width:7px;height:7px;left:${x}%;top:${y}%;transform:translate(-50%,-50%)"></i>`).join('')}<i data-cursor style="position:absolute;inset-block:0;border-left:1px dashed white"></i></div>
+   <div class="pair axis"><span>${fmtDate(all[0])}</span><span>${fmtDate(all.at(-1))}</span></div>
+   <input type="range" min="0" max="${all.length-1}" value="${all.length-1}" aria-label="Recorrer sesiones" ${all.length===1?'disabled':''}>
+   <aside class="pair" aria-live="polite"></aside>`);
+   const slider=box.querySelector('input'),track=box.querySelector('.timeline');
+   function inspect(i){
+    const s=all[i];slider.value=i;box.querySelector('[data-cursor]').style.left=pts[i][0]+'%';
+    box.querySelector('aside.pair').innerHTML=`<span>${fmtDate(s)}${extra(s)}</span><b>${value(s)}</b>`;
+   }
+   slider.oninput=()=>inspect(+slider.value);
+   track.onclick=e=>{const b=track.getBoundingClientRect(),x=100*(e.clientX-b.left)/b.width;inspect(pts.reduce((a,v,i)=>Math.abs(v[0]-x)<Math.abs(pts[a][0]-x)?i:a,0))};
+   inspect(all.length-1);
+  }
+  box.insertAdjacentHTML('beforeend',`<details><summary>Qué mide esta gráfica</summary><p>${info} Cada punto corresponde a un día con datos de exterior. Más arriba significa mayor velocidad. Las líneas unen observaciones y no estiman los días intermedios. El cambio entre periodos compara registros, no mide tu capacidad máxima.</p></details>`);
+ }
+ hero.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>show(b.dataset.kind));
+ show(defs[hero.dataset.metric]?hero.dataset.metric:Object.keys(stats).find(k=>stats[k].current)||'run5');
  const display=m=>Math.floor(m/60)?Math.floor(m/60)+' h '+Math.round(m%60)+' min':m+' min';
  const groups=[['Run','Carrera','#ff86ab'],['Ride','Bici','#ffda67'],['Weight Training','Fuerza','#80c8ff'],['other','Otros','#b4a1ff']];
  function draw(offset){
