@@ -652,14 +652,67 @@ function renderRecords(){
   if(!keys.includes(selected))selected=keys[0];
   const timed=typeof selected==='number',rows=(lists[selected]||[]).filter(r=>!exact||!r.full).slice(0,10);
   const result=r=>timed?(r.full?'≈ ':'')+time(r.value):selected==='duration'?time(r.value):number(r.value)+({distance:' km',climb:' m',speed:' km/h'}[selected]);
-  const speed=r=>{const k=timed&&!r.full?selected:r.a.distance_km,t=timed?r.value:r.a.moving_s;return t>0?bike?number(k*3600/t)+' km/h':time(t/k)+'/km':''};
-  root.innerHTML=`<div class="fm-head"><div><small>TU HISTORIAL · TOP 10</small><h1>Récords</h1></div><div class="fm-pick"><button data-run aria-pressed="${!bike}">Carrera</button><button data-bike aria-pressed="${bike}">Bici</button></div></div>
-  ${bike?'<div class="fm-head"><button data-repair>Recuperar parciales de Strava</button><span role="status" data-progress></span></div>':''}
-  <div class="fm-keys">${keys.map((k,i)=>`<button data-rank="${i}" aria-pressed="${selected===k}">${title(k)}</button>`).join('')}</div>
-  ${rows.length?`<section class="fm-winner" style="--sport:${bike?'#ffe383':'#ffa6c3'}"><small>★ &nbsp; MEJOR MARCA · ${title(selected)}</small><strong>${result(rows[0])}</strong><span>${speed(rows[0])} · ${esc(dateLabel(rows[0].a.date.slice(0,10)))}</span></section>`:''}
-  <div class="fm-head"><h2>${rows.length?'Top '+rows.length:'Sin registros comparables'}</h2>${timed?`<button data-exact aria-pressed="${exact}">Solo tramos medidos</button>`:''}</div>
-  <p>${timed?'Una marca por actividad. ≈ indica el tiempo de la sesión completa a ±0,5 % de la distancia, sin parcial exacto.':selected==='speed'?'Media en movimiento desde '+(bike?'10 km':'1 km')+'.':'Datos de la actividad completa.'} Incluye interior y exterior.${bike?' Los tramos incluyen las paradas. Las grabaciones simultáneas de distancia y duración casi idénticas cuentan una vez.':''}</p>
-  ${rows.map((r,i)=>`<button class="fm-rank" data-result="${i}"><b>${i+1}</b><span>${esc(dateLabel(r.a.date.slice(0,10)))}<small>${number(r.a.distance_km)} km · ${timed?r.full?r.a.elapsed_s?'Tiempo total':'En movimiento':'Tramo medido':speed(r)}</small></span><strong>${result(r)}</strong>↗</button>`).join('')}`;
+  const speed=r=>{const k=timed&&!r.full?selected:r.a.distance_km,t=timed?r.value:r.a.moving_s;return t>0?bike?(k*3600/t).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' km/h':time(t/k)+'/km':''};
+  const extra=r=>selected==='speed'?time(r.a.moving_s)+' en movimiento':speed(r);
+  const gap=r=>timed&&Math.round(r.value)>Math.round(rows[0].value)?'+'+time(Math.round(r.value)-Math.round(rows[0].value)):'';
+  const date=r=>esc(dateLabel(r.a.date.slice(0,10)));
+  const podium=(r,i)=>`<button data-result="${i}" class="pr-medal" style="--metal:${['#ffe297','#d1e4f9','#ffb18e'][i]}">
+    <span class="pr-cap"><b>${i+1}</b>${['Récord personal','Plata','Bronce'][i]}<i>↗</i></span>
+    <strong>${result(r)}</strong><span class="pr-speed">${extra(r)}</span>
+    <span class="pr-foot">${date(r)}<em>${gap(r)}</em></span></button>`;
+  const line=(r,i)=>`<button class="pr-row" data-result="${i}"><b>${i+1}</b>
+    <span>${date(r)}<small>${number(r.a.distance_km)} km · ${timed&&!r.full?'Tramo':'Sesión'}</small></span>
+    <span class="pr-speed">${extra(r)}</span><strong>${result(r)}<em>${gap(r)}</em></strong><i>↗</i></button>`;
+  root.style.setProperty('--race-accent',bike?'#ffe177':'#ff9bb9');
+  root.innerHTML=`<style>
+  #records .pr-cap,#records .pr-foot{display:flex;align-items:center;gap:10px}
+  #records .fm-pick{background:#09151c;border:1px solid #2a414b;padding:5px;border-radius:18px}
+  #records .fm-pick button{min-width:102px;border:0;background:transparent}
+  #records button[aria-pressed=true]{background:var(--race-accent);color:#152129}
+  #records .fm-keys{gap:6px;margin:9px 0}
+  #records .fm-keys button{padding:9px 13px;border-radius:22px}
+  #records .pr-types button{font-size:13px;min-height:40px}
+  #records .pr-types button:not([aria-pressed=true]){background:transparent}
+  #records .pr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:16px 0}
+  #records .pr-medal{display:grid;gap:10px;text-align:left;overflow:hidden;padding:clamp(16px,1.7vw,25px);border-radius:23px;border:1px solid color-mix(in srgb,var(--metal) 34%,#132332);background:repeating-radial-gradient(circle at 112% 104%,transparent 0 11px,#ffffff08 12px 13px,transparent 14px 21px),radial-gradient(ellipse at right top,color-mix(in srgb,var(--metal) 17%,transparent),transparent 80%),#13202d}
+  #records .pr-medal:first-child{background:repeating-radial-gradient(circle at 112% 100%,transparent 0 12px,#ffffff0e 13px 15px,transparent 16px 24px),linear-gradient(115deg,#182729,#3f3925);border-color:#cfad5b}
+  #records .pr-cap{font-size:11px;text-transform:uppercase;letter-spacing:.11em;color:var(--metal)}
+  #records .pr-cap b,#records .pr-row b{background:var(--metal,#223440);color:#13202c;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:15px;letter-spacing:0}
+  #records i{font-style:normal;margin-left:auto}
+  #records .pr-medal strong{font-size:clamp(26px,3vw,46px);letter-spacing:-.05em;line-height:1.1;margin-top:8px;color:#fff}
+  #records .pr-speed{color:var(--race-accent);font-size:clamp(16px,1.45vw,22px);font-weight:700;letter-spacing:-.025em}
+  #records .pr-foot{margin-top:8px;padding-top:14px;border-top:1px solid #ffffff20;justify-content:space-between;font-size:13px;color:#bfd0d7}
+  #records em{font-size:12px;font-style:normal;color:#bfd0d7;font-weight:500;letter-spacing:0}
+  #records .pr-row{display:grid;grid-template-columns:34px minmax(0,1fr) 24% 24% 18px;gap:14px;width:100%;margin-bottom:7px;align-items:center;text-align:left;padding:13px 18px;background:linear-gradient(100deg,#152532,#101c26);border-color:#273d48}
+  #records .pr-row b{color:#ccdbe5}
+  #records .pr-row small,#records .pr-row em{display:block;color:#a6bbc9;font-size:12px;font-weight:450;letter-spacing:0;text-transform:none;margin-top:4px}
+  #records .pr-row strong,#records .pr-row .pr-speed{text-align:right;font-size:18px}
+  #records .pr-row:hover,#records .pr-medal:hover{border-color:var(--race-accent)}
+  #records details{padding:14px 0;color:#b9d1da;font-size:14px}
+  #records summary{cursor:pointer}
+  #records [data-progress]{font-size:13px;color:#aec4ce}
+  @media(max-width:850px){
+   #records .pr-grid{grid-template-columns:1fr;gap:8px}
+   #records .pr-medal{grid-template-columns:1fr auto;align-items:center;gap:5px;padding:14px 16px;border-radius:17px}
+   #records .pr-cap,#records .pr-foot{grid-column:1/-1}
+   #records .pr-foot{margin-top:4px;padding-top:9px}
+   #records .pr-medal strong{margin:4px 0;font-size:25px}
+   #records .pr-medal:first-child strong{font-size:30px}
+   #records .pr-row{grid-template-columns:28px 1fr auto;gap:4px 10px;padding:12px}
+   #records .pr-row b{grid-row:1/3;width:28px;height:28px}
+   #records .pr-row span:nth-child(2){grid-row:1/3;font-size:12px}
+   #records .pr-row strong{grid-area:1/3;font-size:16px}
+   #records .pr-row .pr-speed{grid-area:2/3;font-size:14px}
+   #records .pr-row i,#records .pr-row em{display:none}
+   #records .fm-keys button{font-size:12px;padding:8px 11px}
+  }
+  </style><div class="fm-head"><div><small>TU HISTORIAL · TOP 10</small><h1>Récords</h1></div><div class="fm-pick"><button data-run aria-pressed="${!bike}">Carrera</button><button data-bike aria-pressed="${bike}">Bici</button></div></div>
+  ${[true,false].map(group=>`<div class="fm-keys ${group?'':'pr-types'}">${keys.map((k,i)=>(typeof k==='number')===group?`<button data-rank="${i}" aria-pressed="${selected===k}">${title(k)}</button>`:'').join('')}</div>`).join('')}
+  <div class="fm-head"><h2>${rows.length?title(selected)+' · Top '+rows.length:'Sin registros comparables'}</h2>${timed?'<button data-exact aria-pressed="'+exact+'">Solo tramos medidos</button>':''}</div>
+  <div class="pr-grid">${rows.slice(0,3).map(podium).join('')}</div>
+  ${rows.slice(3).map((r,i)=>line(r,i+3)).join('')}
+  <details><summary>Cómo se calculan las marcas</summary><p>${timed?'Una marca por actividad. ≈ indica el tiempo de la sesión completa a ±0,5 % de la distancia, sin parcial exacto. Los tiempos con + indican la diferencia con el primer puesto.':selected==='speed'?'Media en movimiento desde '+(bike?'10 km':'1 km')+'.':'Datos de la actividad completa.'} Incluye interior y exterior. ${bike?'La velocidad del tramo incluye las paradas. Para las sesiones completas usamos la distancia real y el tiempo indicado. Las grabaciones simultáneas de distancia y duración casi idénticas cuentan una vez.':''}</p></details>
+  ${bike?'<div class="fm-head"><button data-repair>Recuperar parciales de Strava</button><span role="status" data-progress></span></div>':''}`;
   const repair=root.querySelector('[data-repair]');
   if(repair){
    const report=text=>{const el=root.querySelector('[data-progress]');if(el)el.textContent=text};
