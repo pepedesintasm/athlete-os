@@ -397,7 +397,7 @@ function athleteSignals(rows,today,profile={}){
   if(!document.body.classList.contains('authenticated')||typeof DATA==="undefined"||!DATA?.activities)return;
   const cfg=profile(),now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
   const w=fitnessWindow(DATA.activities,readActivityNotes(),date);
-  formPanel(w,edit);
+  formPanel(w,edit,date,goals().hybrid?.unavailable||[]);
   const target=document.querySelector('#predictions .forecast-race');
   if(target){
    const a=parse(cfg.first),z=parse(cfg.last),speed=Number(cfg.bike);
@@ -562,20 +562,66 @@ function formReasons(series,key){
 function formDetail(key){
  const series=DATA.fitness.daily,i=series.findIndex(v=>v.date===key),r=series[i],p=series[i-1],out=series[i-28];
  if(!r)return '';
- const parts=formReasons(series,key).filter(x=>Math.abs(x.value)>=.05);
- const delta=p?r.score-p.score:0,mins=v=>Math.round(v.hours*60);
- return `<div class="fm-date"><b>${dateLabel(key)} · ${r.score}%</b><span>${delta>0?'+':''}${delta} frente al día anterior</span></div>
- <p>${mins(r)} min entrenados · ${r.active_days_28} días activos de 28${out?' · salen del cálculo de 28 días '+mins(out)+' min del '+dateLabel(out.date):''}</p>
- <div class="fm-factors">${parts.map(x=>`<span>${x.label} <b style="color:${x.value>0?'#b9f884':'#ffb294'}">${x.value>0?'+':''}${x.value.toFixed(1).replace('.',',')}</b></span>`).join('')}</div>`;
+ const mins=v=>Math.round(v.hours*60);
+ const change=!p?'Primer día registrado.':r.score===p.score?'El índice redondeado se mantiene.':
+ r.score<p.score?(r.load_28<p.load_28?'En 28 días acumulas menos carga que ayer.':r.acute_load<p.acute_load?'Las sesiones anteriores pesan menos al pasar los días.':'El esfuerzo medio por minuto y la continuidad también influyen.'):
+ r.load_28>p.load_28?'Sube la carga acumulada en 28 días.':'El trabajo reciente y la continuidad también cuentan.';
+ return `<div class="fm-date"><b>${dateLabel(key)}</b><strong style="color:#cefa90">${p?p.score+' % → ':''}${r.score} %</strong></div>
+ <p>${change} ${mins(r)?'Suman '+mins(r)+' min de este día.':'Sin minutos registrados ese día.'} ${out?.hours?'Dejan de contar en los últimos 28 días los '+mins(out)+' min del '+dateLabel(out.date)+'.':''}</p>
+ <small>${r.active_days_28} días activos en los últimos 28${p&&p.active_days_28!==r.active_days_28?' · antes '+p.active_days_28:''}</small>`;
 }
-function formPanel(w,edit){
+function formAdvice(w,plan,blocked,key){
+ const recent=w.recentRows.filter(r=>r.d>=w.today-1);
+ const signals=recent.map(r=>r.n);
+ for(const prefix of ['plan:','strength:'])for(const day of [key,new Date((w.today-1)*86400000).toISOString().slice(0,10)]){
+  const n=w.notes[prefix+day];if(n&&n.state!=='cancelled'&&n.state!=='planned')signals.push(n);
+ }
+ const hard=Math.max(0,...signals.map(n=>Number(n.effort)||0));
+ const today=recent.filter(r=>r.d===w.today);
+ if(signals.some(n=>n.training_signal==='pain'))return ['Evita la intensidad','Registraste molestias. Si persisten, deja la sesión para otro día.'];
+ if(blocked.includes(key)||plan?.unavailable)return ['Día de descanso','Marcaste hoy como no disponible.'+(hard>=8?' Tu último bloque incluye un esfuerzo de '+hard+'/10.':'')];
+ if(signals.some(n=>['fatigue','legs'].includes(n.training_signal)||n.feeling==='bad'))return ['Prioriza recuperar','Has señalado fatiga o piernas cargadas. Si sigues igual, descansa.'];
+ if(today.length||w.notes['plan:'+key]?.outcome==='followed')return ['Sesión registrada',today.length?Math.round(today.reduce((t,r)=>t+r.minutes,0))+' min hoy. Revisa tus sensaciones antes de añadir más trabajo.':'Has marcado el entrenamiento como completado.'];
+ if(plan?.sports?.length===0||w.notes['plan:'+key]?.outcome==='skipped')return ['Día libre','Sin trabajo pendiente para hoy.'];
+ if(hard>=8)return ['Hoy, suave','Ayer registraste un esfuerzo de '+hard+'/10. Mantén un ritmo de conversación si entrenas.'];
+ if(w.loadChange>=25)return ['Empieza suave','Acumulas un '+w.loadChange+' % más de carga que tu media semanal anterior. Valora cómo te sientes al calentar.'];
+ return [plan?.title||'Consulta tu plan',plan?'Si te encuentras bien, sigue la sesión prevista.':'Falta confirmar la sesión de hoy.'];
+}
+function formPanel(w,edit,key,blocked){
  const root=document.querySelector('#fitness');if(!root?.classList.contains('active'))return;
  const series=DATA.fitness.daily||[],last=series.at(-1),peak=series.find(r=>r.score===100);
  const chart=root.querySelector('.score-history-card'),load=document.querySelector('#fitness-load');
  let board=root.querySelector('#fm-board');
  if(!board){board=document.createElement('div');board.id='fm-board';chart.after(board);board.after(load)}
- root.querySelector('.score-page-head p').textContent='El porcentaje refleja cuánto has entrenado en relación con tu pico de actividad. Tus tiempos se comparan en Récords.';
- chart.querySelector('h2').textContent=last&&peak?last.score+' % de tu pico de entrenamiento':'Tu entrenamiento';
+ let hero=root.querySelector('#fm-top');
+ if(!hero){hero=document.createElement('div');hero.id='fm-top';chart.before(hero)}
+ root.querySelector('.score-page-head p').textContent='Tu entrenamiento acumulado y cómo afrontar el día.';
+ chart.querySelector('h2').textContent='Evolución de tu entrenamiento';
+ chart.querySelector('.score-scale-note p').textContent='El 100 % corresponde a tu mayor acumulación de entrenamiento. Puedes mejorar tu marca aunque baje este índice. La mitad depende de dos medidas de carga que pierden la mitad de su peso cada 7 y 35 días. En los últimos 28 días cuentan también la carga total (20 %), los días activos (20 %) y la carga por minuto (10 %). Se usa el esfuerzo registrado o se estima con duración, deporte, pulso y valoraciones disponibles. Cada medida se compara con su máximo histórico.';
+ function update(){
+  const base=trainingServerPlan?.current?.plans?.[key];
+  let plan=base;
+  try{if(!base?.unavailable)plan=JSON.parse(localStorage.getItem('athleteTrainingOverridesV1')||'{}')[key]||base}catch{}
+  const [title,reason]=formAdvice(w,plan,blocked,key);
+  hero.innerHTML=`<style>
+  #fitness-load,#fitness .score-history-table{display:none!important}
+  #fm-top{display:grid;grid-template-columns:1fr 1.15fr;gap:14px;margin:18px 0}
+  #fm-top article{min-width:0;display:flex;align-items:center;gap:22px;border-radius:24px;padding:clamp(18px,3vw,34px);background:linear-gradient(115deg,#182c38,#101d27);border:1px solid #354c55}
+  #fm-top article+article{display:block;background:linear-gradient(125deg,#243824,#142523);border-color:#415d39}
+  #fm-top small{letter-spacing:.13em;color:#c9fa87;font-size:11px;font-weight:700}
+  #fm-top h2{font-size:clamp(21px,2vw,29px);letter-spacing:-.04em;margin:9px 0;overflow-wrap:anywhere}
+  #fm-top p{color:#c1d2d4;font-size:14px;line-height:1.55;margin:6px 0}
+  #fm-top strong{flex:none;display:grid;place-items:center;width:clamp(92px,10vw,148px);aspect-ratio:1;border-radius:50%;font-size:clamp(24px,3vw,40px);letter-spacing:-.055em;background:radial-gradient(closest-side,#142530 84%,transparent 86%),conic-gradient(#c9fa87 ${last?.score||0}%,#334853 0)}
+  #fm-top button,#fm-board button[data-profile]{display:inline-flex;align-items:center;gap:10px;background:#d0f998;color:#142520;padding:12px 18px;border-radius:14px;font-weight:700;border:0;cursor:pointer;min-height:44px}
+  #fm-top button{margin-top:10px}
+  #fm-board button[data-profile]{background:#203a4c;color:#b9e2ff;border:1px solid #406074}
+  @media(max-width:850px){#fm-top{grid-template-columns:1fr}#fm-top article{gap:14px}}
+  </style><article><strong>${last&&peak?last.score+'%':'—'}</strong><div><small>BASE ACUMULADA</small><h2>De tu pico histórico</h2><p>${last?last.active_days_28+' días activos en 28':'Sin sesiones'}${peak?'<br>Máximo · '+dateLabel(peak.date):''}</p></div></article>
+  <article><small>HOY · ORIENTACIÓN</small><h2>${esc(title)}</h2><p>${esc(reason)}</p><button>Ver mi plan →</button></article>`;
+  hero.querySelector('button').onclick=()=>{navTo('training');document.getElementById('training-view-plan')?.click()};
+ }
+ update();
+ if(!trainingServerPlan&&!trainingPlanLoading)loadTrainingServerPlan().then(()=>{if(hero.isConnected&&root.classList.contains('active')&&trainingServerPlan)update()});
  const display=m=>Math.floor(m/60)?Math.floor(m/60)+' h '+Math.round(m%60)+' min':m+' min';
  const groups=[['Run','Carrera','#ff86ab'],['Ride','Bici','#ffda67'],['Weight Training','Fuerza','#80c8ff'],['other','Otros','#b4a1ff']];
  function draw(offset){
@@ -588,12 +634,14 @@ function formPanel(w,edit){
    return {label,color,rows,min,before};
   }).filter(b=>b.min||b.before);
   const hard=week.filter(r=>r.rpe>=8).length,unrated=week.filter(r=>!r.rpe).length;
+  const bands=[['Suave · 1–3','#68d9c6',1,3],['Medio · 4–7','#ffcf69',4,7],['Alto · 8–10','#ff879e',8,10],['Sin valorar','#91a3b4',0,0]].map(([label,color,lo,hi])=>({label,color,min:sum(week.filter(r=>r.rpe>=lo&&r.rpe<=hi))})).filter(b=>b.min);
   board.innerHTML=`<section class="fm-week"><div class="fm-head"><div><small>TRABAJO REAL · ${date(end-6)} – ${date(end)}</small><h2>${display(total)} · ${week.length} sesiones</h2></div>
   <div class="fm-pick"><button data-prev aria-label="Siete días antes">←</button><button data-now>Hoy</button><button data-next aria-label="Siete días después" ${offset?'':'disabled'}>→</button></div></div>
   <p>${total===sum(prior)?'Mismo tiempo':Math.abs(total-sum(prior))+' min '+(total>sum(prior)?'más':'menos')} que los 7 días previos · ${hard} sesiones con esfuerzo 8–10/10${unrated?' · '+unrated+' sin valorar':''}</p>
   <div class="fm-sports">${blocks.map(b=>`<div style="--sport:${b.color}"><small>${b.label} · ${b.rows.length}</small><strong>${display(b.min)}</strong><i style="width:${100*b.min/Math.max(1,b.min,b.before)}%"></i><i style="width:${100*b.before/Math.max(1,b.min,b.before)}%"></i><span>Antes · ${display(b.before)}</span></div>`).join('')}</div>
+  ${bands.length?`<div style="margin:22px 0"><small>Tiempo por esfuerzo percibido</small><div style="display:flex;gap:3px;border-radius:10px;overflow:hidden;height:10px;margin:12px 0">${bands.map(b=>`<i style="flex:${b.min};background:${b.color}"></i>`).join('')}</div><div class="fm-factors">${bands.map(b=>`<span><b style="color:${b.color}">●</b> ${b.label} · ${display(b.min)}</span>`).join('')}</div></div>`:''}
   <details><summary>Ver sesiones y esfuerzo</summary>${week.sort((a,b)=>b.d-a.d).map((r,i)=>`<button data-session="${i}">${date(r.d)} · ${esc(sportName(r.a.sport))} · ${Math.round(r.minutes)} min · ${r.rpe?r.rpe+'/10':'Valorar'} ↗</button>`).join('')}</details></section>
-  <div class="fm-head"><button data-records>Ver mis récords ↗</button><button data-profile>Perfil deportivo</button></div>`;
+  <div class="fm-head"><button data-records>Ver mis récords ↗</button><button data-profile><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>Mi perfil deportivo ↗</button></div>`;
   board.querySelector('[data-prev]').onclick=()=>draw(offset+7);board.querySelector('[data-next]').onclick=()=>draw(Math.max(0,offset-7));board.querySelector('[data-now]').onclick=()=>draw(0);
   board.querySelector('[data-records]').onclick=()=>navTo('records');board.querySelector('[data-profile]').onclick=edit;
   board.querySelectorAll('[data-session]').forEach((b,i)=>b.onclick=()=>openEffortReview(week[i].a));
