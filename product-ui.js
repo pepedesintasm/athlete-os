@@ -629,7 +629,10 @@ function effortRanks(activities,sport,distances,saved=null){
    else if(Math.abs(km/distance-1)<=.005&&elapsed>distance*(bike?36:120))lists[distance].push({a,value:elapsed,full:true});
   }
  }
- for(const [key,items] of Object.entries(lists))items.sort((a,b)=>Number(key)?a.value-b.value:b.value-a.value);
+ for(const [key,items] of Object.entries(lists)){
+  items.sort((a,b)=>Number(key)?a.value-b.value:b.value-a.value);
+  if(bike)lists[key]=items.filter((r,i)=>!items.slice(0,i).some(q=>overlappingRide(r.a,q.a)));
+ }
  return lists;
 }
 function renderRecords(){
@@ -653,7 +656,7 @@ function renderRecords(){
   <div class="fm-keys">${keys.map((k,i)=>`<button data-rank="${i}" aria-pressed="${selected===k}">${title(k)}</button>`).join('')}</div>
   ${rows.length?`<section class="fm-winner" style="--sport:${bike?'#ffe383':'#ffa6c3'}"><small>★ &nbsp; MEJOR MARCA · ${title(selected)}</small><strong>${result(rows[0])}</strong><span>${speed(rows[0])} · ${esc(dateLabel(rows[0].a.date.slice(0,10)))}</span></section>`:''}
   <div class="fm-head"><h2>${rows.length?'Top '+rows.length:'Sin registros comparables'}</h2>${timed?`<button data-exact aria-pressed="${exact}">Solo tramos medidos</button>`:''}</div>
-  <p>${timed?'Una marca por actividad. ≈ indica el tiempo de la sesión completa a ±0,5 % de la distancia, sin parcial exacto.':selected==='speed'?'Media en movimiento desde '+(bike?'10 km':'1 km')+'.':'Datos de la actividad completa.'} Incluye interior y exterior.</p>
+  <p>${timed?'Una marca por actividad. ≈ indica el tiempo de la sesión completa a ±0,5 % de la distancia, sin parcial exacto.':selected==='speed'?'Media en movimiento desde '+(bike?'10 km':'1 km')+'.':'Datos de la actividad completa.'} Incluye interior y exterior.${bike?' Las grabaciones simultáneas de distancia y duración casi idénticas cuentan una vez.':''}</p>
   ${rows.map((r,i)=>`<button class="fm-rank" data-result="${i}"><b>${i+1}</b><span>${esc(dateLabel(r.a.date.slice(0,10)))}<small>${number(r.a.distance_km)} km · ${timed?r.full?r.a.elapsed_s?'Tiempo total':'En movimiento':'Tramo medido':speed(r)}</small></span><strong>${result(r)}</strong>↗</button>`).join('')}`;
   const repair=root.querySelector('[data-repair]');
   if(repair){
@@ -688,12 +691,23 @@ function matchRecordRides(local,remote,saved,matches){
      Math.abs(a.moving_s-r.moving_s)<=Math.max(90,a.moving_s*.025)&&
      Math.abs(a.distance_km-r.distance_km)<=Math.max(.15,a.distance_km*.015);
   });
-  if(choices.length!==1)continue;
-  const id=String(choices[0].strava_id);
+  const precise=choices.filter(r=>{
+   const dt=Math.abs(Date.parse(a.date)-Date.parse(r.date));
+   return dt%3600000<=2000&&dt<=7202000&&Math.abs(a.distance_km-r.distance_km)<.15;
+  });
+  const selected=precise.length===1?precise:choices;
+  if(selected.length!==1)continue;
+  const id=String(selected[0].strava_id);
   used.set(id,(used.get(id)||0)+1);
-  pairs.push({key,id,a});
+  pairs.push({key,id,a,precise:precise.length===1});
  }
- return pairs.filter(p=>used.get(p.id)===1&&keys.get(p.key)===1);
+ return pairs.filter(p=>keys.get(p.key)===1&&(used.get(p.id)===1||
+   (p.precise&&pairs.filter(q=>q.id===p.id&&q.precise).length===1&&!pairs.some(q=>q!==p&&q.id===p.id&&q.a.strava_id))));
+}
+function overlappingRide(a,b){
+ return a!==b&&a.date?.includes('T')&&b.date?.includes('T')&&Math.abs(Date.parse(a.date)-Date.parse(b.date))<=60000&&
+ a.moving_s>=900&&Math.abs(a.moving_s-b.moving_s)<60&&Math.abs(a.distance_km/b.distance_km-1)<.005;
+
 }
 function storedRideMarks(a,saved){
  const row=saved[activityNoteKey(a)],marks=row?.rideMarks;
@@ -739,6 +753,8 @@ async function reviewRideMarks(distances,report){
    if(added%8===0)await window.flushAthleteStateSync();
   }
   await window.flushAthleteStateSync();check();
-  return added+' recuperadas · '+existing+' ya revisadas · '+missing+' sin parciales válidos · '+(rides.length-pairs.length)+' sin coincidencia única · '+source.length+' actividades, sin cambios de identificadores.';
+  const rest=rides.filter(a=>!pairs.some(p=>p.a===a));
+  const overlap=rest.filter(a=>pairs.some(p=>overlappingRide(a,p.a))).length;
+  return added+' recuperadas · '+existing+' ya revisadas · '+missing+' sin parciales válidos · '+overlap+' solapadas · '+(rest.length-overlap)+' sin coincidencia única '+rest.filter(a=>!pairs.some(p=>overlappingRide(a,p.a))).map(a=>a.date.slice(0,10)).join(', ')+' · '+source.length+' actividades, sin cambios de identificadores.';
  }finally{rideReviewRunning=false}
 }
