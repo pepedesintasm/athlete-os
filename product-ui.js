@@ -619,10 +619,12 @@ function effortRanks(activities,sport,distances,saved=null){
    let best=Infinity,j=0;
    if(valid)for(let i=1;i<pts.length;i++){
     const [t,d]=pts[i],[u,s]=pts[i-1],dt=t-u;
-    if(![t,d,u,s].every(Number.isFinite)||dt<=0||dt>30||d<s||d-s>(bike?32:8)*dt){j=i;continue}
+    if(![t,d,u,s].every(Number.isFinite)||dt<=0||(dt>30&&(!bike||d-s>100))||d<s||d-s>(bike?32:8)*dt){j=i;continue}
     const start=d-distance*1000;if(pts[j][1]>start)continue;
     while(j+1<i&&pts[j+1][1]<=start)j++;
-    const [l,x]=pts[j],[r,y]=pts[j+1],sec=t-l-(start-x)*(r-l)/(y-x);
+    const [l,x]=pts[j],[r,y]=pts[j+1];
+    if(r-l>30&&start!==x)continue;
+    const sec=t-l-(start-x)*(r-l)/(y-x);
     if(sec>=distance*(bike?36:120))best=Math.min(best,sec);
    }
    if(Number.isFinite(best))lists[distance].push({a,value:best});
@@ -656,7 +658,7 @@ function renderRecords(){
   <div class="fm-keys">${keys.map((k,i)=>`<button data-rank="${i}" aria-pressed="${selected===k}">${title(k)}</button>`).join('')}</div>
   ${rows.length?`<section class="fm-winner" style="--sport:${bike?'#ffe383':'#ffa6c3'}"><small>★ &nbsp; MEJOR MARCA · ${title(selected)}</small><strong>${result(rows[0])}</strong><span>${speed(rows[0])} · ${esc(dateLabel(rows[0].a.date.slice(0,10)))}</span></section>`:''}
   <div class="fm-head"><h2>${rows.length?'Top '+rows.length:'Sin registros comparables'}</h2>${timed?`<button data-exact aria-pressed="${exact}">Solo tramos medidos</button>`:''}</div>
-  <p>${timed?'Una marca por actividad. ≈ indica el tiempo de la sesión completa a ±0,5 % de la distancia, sin parcial exacto.':selected==='speed'?'Media en movimiento desde '+(bike?'10 km':'1 km')+'.':'Datos de la actividad completa.'} Incluye interior y exterior.${bike?' Las grabaciones simultáneas de distancia y duración casi idénticas cuentan una vez.':''}</p>
+  <p>${timed?'Una marca por actividad. ≈ indica el tiempo de la sesión completa a ±0,5 % de la distancia, sin parcial exacto.':selected==='speed'?'Media en movimiento desde '+(bike?'10 km':'1 km')+'.':'Datos de la actividad completa.'} Incluye interior y exterior.${bike?' Los tramos incluyen las paradas. Las grabaciones simultáneas de distancia y duración casi idénticas cuentan una vez.':''}</p>
   ${rows.map((r,i)=>`<button class="fm-rank" data-result="${i}"><b>${i+1}</b><span>${esc(dateLabel(r.a.date.slice(0,10)))}<small>${number(r.a.distance_km)} km · ${timed?r.full?r.a.elapsed_s?'Tiempo total':'En movimiento':'Tramo medido':speed(r)}</small></span><strong>${result(r)}</strong>↗</button>`).join('')}`;
   const repair=root.querySelector('[data-repair]');
   if(repair){
@@ -736,7 +738,8 @@ async function reviewRideMarks(distances,report){
   const pairs=matchRecordRides(rides,data.rides,readStravaActivitySummaries(),JSON.parse(localStorage.getItem('athleteStravaActivityMatchesV1')||'{}'));
   let added=0,existing=0,missing=0;
   for(const [i,{a,id,key}] of pairs.entries()){
-   if(storedRideMarks(a,readStravaActivitySummaries())){existing++;continue}
+   const stored=readStravaActivitySummaries(),prior=storedRideMarks(a,stored);
+   if(prior&&(stored[key]?.rideMarks?.pauses||distances.every(k=>k>a.distance_km||prior[k]))){existing++;continue}
    report('Revisando '+(i+1)+' de '+pairs.length+' · '+added+' recuperadas');
    const body=await get('/api/strava/activity/'+id+'/streams?review=ride-records');
    const samples=body?.samples;
@@ -747,7 +750,7 @@ async function reviewRideMarks(distances,report){
    if(!Object.keys(times).length){missing++;continue}
    check();
    const saved=readStravaActivitySummaries();
-   const merged={...saved,[key]:{...saved[key],strava_id:id,rideMarks:{version:1,id,times}}};
+   const merged={...saved,[key]:{...saved[key],strava_id:id,rideMarks:{version:1,id,pauses:true,times:{...prior,...times}}}};
    localStorage.setItem('athleteStravaActivitySummariesV1',JSON.stringify(merged));cachedStravaActivitySummaries=merged;
    added++;
    if(added%8===0)await window.flushAthleteStateSync();
