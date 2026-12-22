@@ -36,8 +36,10 @@ function renderHybridHub(ctx){
  #project .project-week-card.is-current{border-left-color:#cafa82;background:linear-gradient(120deg,#223928,#111e29)}
  #project .project-week-card:is(.week-active,.week-done){border-left-color:#56dcba}
  #project .project-week-card>summary{cursor:pointer}
- #project .week-ribbon span{display:grid;gap:4px;align-content:center;min-height:50px}
- #project .week-ribbon span:after{content:attr(data-type);font-weight:700;font-size:clamp(9px,1vw,12px)}
+ #project .week-ribbon span{display:grid;place-items:center;min-height:34px;font-weight:650}
+ #project .project-week-card.week-done{background:linear-gradient(115deg,#12483b,#102c2a);border-color:#50ce9a}
+ #project .project-week-card.week-done>summary>.hybrid-kicker{background:#83f2b9;color:#092f24;letter-spacing:.07em;padding:8px 13px;font-weight:800}
+ #project .project-week-card.week-active>summary>.hybrid-kicker{color:#92e7cc}
  #project .project-session{transition:background .2s}
  #project .project-session:hover{background:#ffffff0b}
  `;content.append(style);for(const week of data.weeks.filter(w=>w.week<=raceDate)){const ev=week.evidence||{},current=ev.status==='current';if(current)week.plans=Object.fromEntries(plans.map(p=>[p.key,p]));const d=el('details',null,'project-week-card '+(current?'is-current':''));const past=ev.status==='past',sessions=ev.sessions||0,days=ev.active_days||0;
@@ -45,14 +47,14 @@ function renderHybridHub(ctx){
    const covered=targets.filter(p=>p.evidence_status==='recorded').length;
    const complete=targets.length>0&&covered===targets.length;
    if(past)d.classList.add(complete?'week-done':sessions?'week-active':'week-empty');
-   const badge=current?'AHORA':!past?'PRÓXIMO PASO':complete?'✓ SEMANA CUBIERTA':sessions?'✓ SEMANA ENTRENADA':'SIN REGISTROS';
+   const badge=current?'AHORA':!past?'PRÓXIMO PASO':complete?'✓ COMPLETADA':sessions?'ENTRENADA':'SIN REGISTROS';
    const stats=sessions+(sessions===1?' sesión':' sesiones')+' · '+days+(days===1?' día activo':' días activos');
    const sum=el('summary');sum.append(el('span',badge,'hybrid-kicker'),el('strong','Semana del '+dateLabel(week.week)),el('span',week.week_focus||week.phase_label||'Plan orientativo','project-week-phase'),el('small',ev.status==='future'?'Propuesta · se revisa con tu actividad':stats+(past&&targets.length?' · '+covered+'/'+targets.length+' días con los deportes previstos':'')));
-   const strip=el('div',null,'week-ribbon');for(const entry of Object.values(week.plans)){const mark=el('span',entry.day.slice(0,3),enduranceDiscipline(entry));mark.title=entry.title;mark.dataset.type=({run:'Correr',ride:'Bici',brick:'Doble',race:'Meta'})[enduranceDiscipline(entry)]||'—';
-    if(past&&entry.actual?.length){mark.textContent+=' ✓';mark.title+=' · Actividad registrada';mark.classList.add('logged-day')}
+   const strip=el('div',null,'week-ribbon');for(const entry of Object.values(week.plans)){const mark=el('span',entry.day.slice(0,3),enduranceDiscipline(entry));mark.title=entry.title;if(past&&entry.actual?.length)mark.title+=' · Actividad registrada';
+    mark.setAttribute('aria-label',entry.day+' · '+mark.title);
     strip.append(mark)}sum.append(strip);d.append(sum);const mix=el('div',null,'project-week-mix');for(const [sport,icon]of [['Run','🏃'],['Ride','🚴']])mix.append(el('span',icon+' '+Object.values(week.plans).filter(p=>p.sports?.includes(sport)).length+' sesiones'));d.append(mix);
    const explanation=ev.status==='future'?(week.basis?.adaptation_reason||'Se ajustará con tus próximos registros.'):ev.status==='past'?'Semana cerrada · plan y registros finales.':'Plan de referencia de esta semana. Tus ajustes diarios están en Entrenamiento.';if(ev.status!=='current')d.append(el('p',explanation));
-   const daysGrid=el('div',null,'hybrid-preview-days');d.open=true;for(const raw of Object.values(week.plans)){const p=enduranceOnlyPlan(raw);const day=el('details',null,'project-session '+enduranceDiscipline(p));const row=el('summary');row.append(el('b',p.day.slice(0,3)+' '+Number(p.key.slice(-2))),el('span',p.title),el('small',(p.duration||'')+(ev.status==='past'?' · '+(statuses[p.evidence_status]||'Sin registro'):'')));day.append(row);const preview=el('div',null,'project-chart-preview');preview.innerHTML=enduranceChart(p)||'<div class="project-rest-preview">'+(enduranceDiscipline(p)==='race'?'🏁 4 · 20 · 4 km':p.groups?.length?'Ver bloques':'☾')+'</div>';row.append(preview);
+   const daysGrid=el('div',null,'hybrid-preview-days');d.open=false;for(const raw of Object.values(week.plans)){const p=enduranceOnlyPlan(raw);const day=el('details',null,'project-session '+enduranceDiscipline(p));const row=el('summary');row.append(el('b',p.day.slice(0,3)+' '+Number(p.key.slice(-2))),el('span',p.title),el('small',(p.duration||'')+(ev.status==='past'?' · '+(statuses[p.evidence_status]||'Sin registro'):'')));day.append(row);const preview=el('div',null,'project-chart-preview');preview.innerHTML=enduranceChart(p)||'<div class="project-rest-preview">'+(enduranceDiscipline(p)==='race'?'🏁 4 · 20 · 4 km':p.groups?.length?'Ver bloques':'☾')+'</div>';row.append(preview);
     if(ev.status==='past'&&p.actual?.length)day.append(el('p','Registrado: '+p.actual.map(a=>labels[a.sport]||a.sport).join(' + '),'project-recorded'));
     if(p.manual)day.append(el('small','Ajustado por ti · se conserva'));
     const edit=el('button',ev.status==='future'?'Editar este día':'Ajustar en Entrenamiento');edit.type='button';edit.onclick=()=>{if(ev.status==='future'){openWorkoutEditor(p,Object.values(week.plans));}else{navTo('training');document.getElementById('training-view-plan')?.click()}};const bike=el('button','＋ Bici guiada');bike.type='button';bike.onclick=()=>openGuidedBike(p,Object.values(week.plans));const actions=el('div',null,'project-session-actions');actions.append(edit);day.append(actions);day.append(el('p',p.purpose));for(const g of p.groups||[]){day.append(el('h4',g.title));const ul=el('ul');for(const [name,dose]of g.items||[])ul.append(el('li',name+' — '+dose));day.append(ul);}daysGrid.append(day);}d.append(daysGrid);

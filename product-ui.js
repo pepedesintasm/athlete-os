@@ -372,13 +372,36 @@ function athleteSignals(rows,today,profile={}){
  const parse=s=>typeof s==='string'&&/^[2-9]:[0-5]\d$/.test(s)?Number(s[0])*60+Number(s.slice(2)):0;
  function edit(){
   const dlg=document.createElement('dialog');dlg.className='hybrid-settings sport-edit';
-  dlg.innerHTML='<form><small>ATHLETE OS · MI CUENTA</small><h2>Perfil deportivo</h2><p>Campos opcionales. Deja vacíos los umbrales sin medir. Los objetivos se muestran aparte de las estimaciones.</p><div class="sport-fields">'+fields.map(([id,label,min,max])=>'<label>'+label+'<input name="'+id+'" '+(min==null?'placeholder="m:ss" pattern="[2-9]:[0-5][0-9]"':'type="number" step="'+(['sleep','weight','bike','vo'].includes(id)?'0.1':'1')+'" min="'+min+'" max="'+max+'"')+'></label>').join('')+'</div><p role="status"></p><button>Guardar perfil deportivo</button> <button type="button">Cancelar</button></form>';
-  const form=dlg.querySelector('form'),old=profile();
-  for(const [id,title] of [['age','Tu cuerpo'],['rest','Pulso y rendimiento'],['Run','Umbrales medidos'],['first','Objetivos']]){
-   const tag=document.createElement('h3');tag.textContent=title;form.elements[id].parentElement.before(tag)
-  }
-  form.querySelector('p[role]').insertAdjacentHTML('beforebegin','<label style="grid-column:1/-1"><input style="width:auto" type="checkbox" name="keepIntensity"> Mantener intensidad tras fuerza o esfuerzo alto</label>');
-  form.querySelector('p[role]').insertAdjacentHTML('beforebegin','<label><input style="width:auto" type="checkbox" name="reserveRun"> Carrera · zonas por frecuencia de reserva</label>');
+  const old=profile();
+  const labels=['Edad','Estatura','Peso','Sueño habitual','Pulso en reposo','Pulso máximo','VO₂ máx. del reloj','Fuerza semanal','Umbral de carrera','Umbral de bici','FTP en bici','Test de 30 min','Primeros 4 km','Bici','Últimos 4 km','Carrera de 10 km','Dos transiciones'];
+  const units=['años','cm','kg','h','ppm','ppm','ml/kg/min','días','ppm','ppm','W','min/km','min/km','km/h','min/km','min/km','s'];
+  const groups=[['Datos personales',0,4,'#cafa88'],['Pulso y rendimiento',4,8,'#ff99b8'],['Pruebas y umbrales',8,12,'#72deec'],['Objetivos',12,17,'#c5b2ff']];
+  dlg.innerHTML=`<style>
+  dialog.sport-edit{width:min(740px,calc(100vw - 24px));padding:0;background:#0d1b25;border:1px solid #37515c;max-height:90dvh}
+  .sport-edit form{padding:clamp(15px,3vw,28px);background:radial-gradient(ellipse at 85% 0,#29453477,transparent 32%)}
+  .sport-edit form>small{color:#b7ee85;letter-spacing:.18em}
+  .sport-edit form h2{margin:6px 0;font-size:30px}
+  .sport-edit fieldset{border:0;min-width:0;margin:20px 0;padding:0}
+  .sport-edit legend{padding:0;color:var(--ink);font-weight:680;font-size:16px;margin-bottom:10px}
+  .sport-edit .metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .sport-edit .metric-grid label{background:#172a36;border:1px solid #314854;border-radius:16px;padding:12px;margin:0;color:#bed0d9;grid-template-rows:1fr auto;min-width:0}
+  .sport-edit .metric-grid label:focus-within{border-color:var(--ink)}
+  .sport-edit .metric-grid span{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap}
+  .sport-edit .metric-grid em{font-size:12px;font-style:normal;color:var(--ink)}
+  .sport-edit .metric-grid input{padding:0;min-height:34px;flex:1 1 70px;min-width:0;background:transparent;border:none;font-size:23px;font-weight:700;letter-spacing:-.03em;color:#f5fbff}
+  .sport-edit .pref{display:flex;align-items:center;gap:10px}
+  .sport-edit .pref input{min-height:20px;width:20px;height:20px;accent-color:#cafa88;flex:none}
+  .sport-edit .save-row{display:flex;gap:9px;position:sticky;bottom:0;background:#0d1b25;padding:8px 0}
+  .sport-edit .save-row button{width:auto;margin:0}
+  .sport-edit .save-row button[type=submit]{flex:1;background:#cafa88;color:#152814}
+  .sport-edit .save-row button[type=button]{background:#1b303a;color:#daeaed;border-color:#36515e}
+  @media(max-width:480px){.sport-edit .metric-grid label{padding:10px;font-size:12px}.sport-edit .metric-grid span{display:grid;gap:0}.sport-edit .metric-grid input{font-size:21px}}
+  </style><form><small>ATHLETE OS</small><h2>Mi perfil deportivo</h2><p>Edita cada valor directamente. Deja en blanco lo que aún no hayas medido.</p>
+  ${groups.map(([name,start,end,color])=>`<fieldset style="--ink:${color}"><legend>${name}</legend><div class="metric-grid">${fields.slice(start,end).map(([id,label,min,max],j)=>`<label>${labels[start+j]}<span><input name="${id}" ${min==null?'placeholder="m:ss" pattern="[2-9]:[0-5][0-9]"':'placeholder="—" type="number" step="'+(['sleep','weight','bike','vo'].includes(id)?'0.1':'1')+'" min="'+min+'" max="'+max+'"'}><em>${units[start+j]}</em></span></label>`).join('')}</div></fieldset>`).join('')}
+  <label class="pref"><input type="checkbox" name="keepIntensity">Mantener intensidad tras fuerza o esfuerzo alto</label>
+  <label class="pref"><input type="checkbox" name="reserveRun">Calcular zonas de carrera con frecuencia de reserva</label>
+  <p role="status"></p><div class="save-row"><button type="submit">Guardar perfil</button><button type="button">Cancelar</button></div></form>`;
+  const form=dlg.querySelector('form');
   form.elements.reserveRun.checked=!!old.reserveRun;
   form.elements.keepIntensity.checked=!!old.keepIntensity;
   for(const [id] of fields)form.elements[id].value=old[id]??'';
@@ -397,7 +420,7 @@ function athleteSignals(rows,today,profile={}){
   if(!document.body.classList.contains('authenticated')||typeof DATA==="undefined"||!DATA?.activities)return;
   const cfg=profile(),now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
   const w=fitnessWindow(DATA.activities,readActivityNotes(),date);
-  formPanel(w,edit);
+  formPanel(w,edit,cfg);
   const target=document.querySelector('#predictions .forecast-race');
   if(target){
    const a=parse(cfg.first),z=parse(cfg.last),speed=Number(cfg.bike);
@@ -637,7 +660,7 @@ function formComparison(series,kind){
  return {all:comparable,current,previous,peak:best(comparable),recent,before,
   gain:current&&previous?100*(current.value/previous.value-1):null};
 }
-function formPanel(w,edit){
+function formPanel(w,edit,cfg){
  const root=document.querySelector('#fitness');if(!root?.classList.contains('active'))return;
  const series=DATA.fitness?.daily||[],chart=root.querySelector('.score-history-card'),load=document.querySelector('#fitness-load');
  let board=root.querySelector('#fm-board');
@@ -676,7 +699,16 @@ function formPanel(w,edit){
  #fm-top .weeks [aria-pressed=true] i{background:linear-gradient(#72e2fb,#289bb6)}
  #fm-top footer{padding-top:12px;margin-top:12px;border-top:1px solid #ffffff15}
  #fm-top summary{cursor:pointer;color:var(--tone)}
- #fm-board button[data-profile]{display:inline-flex;align-items:center;gap:10px;background:#1a3747;color:#bdeaff}
+ #fm-board button[data-profile]{display:flex;align-items:center;gap:16px;width:100%;margin-top:16px;text-align:left;background:linear-gradient(110deg,#203b36,#172936 75%);border:1px solid #426359;color:#eef8fc;border-radius:22px;padding:20px}
+ #fm-board button[data-profile]:hover{border-color:#c7fa83}
+ #fm-board [data-profile] svg{width:46px;height:46px;flex:none;padding:10px;background:#c7fa83;color:#173729;border-radius:15px}
+ #fm-board [data-profile] strong{display:block;font-size:19px;letter-spacing:-.03em}
+ #fm-board [data-profile] span span{display:block;margin-top:5px;color:#bed2da;font-weight:450;line-height:1.55}
+ #fm-board [data-profile] em{margin-left:auto;color:#c7fa83;font-size:22px;font-style:normal}
+ #fm-top .formula-line{display:grid;grid-template-columns:minmax(0,1fr) 68px 65px;align-items:center;gap:5px;margin:10px 0;font-size:13px;font-variant-numeric:tabular-nums}
+ #fm-top .formula-line span:not(:first-child){text-align:right}
+ #fm-top .formula-line:first-child{color:#b5c7ce;font-size:12px}
+ #fm-top .formula-line span:last-child{color:#c7fa83}
  @media(max-width:980px){#fm-top{grid-template-columns:minmax(0,1fr)}}
  @media(max-width:560px){#fm-top nav button{padding:7px 9px;font-size:13px;flex:auto}#fm-top aside{width:100%}#fm-top .timeline{height:112px}}
  </style><article><nav aria-label="Periodo de forma diaria">${[[30,'30 días'],[90,'90 días'],[180,'6 meses'],[0,'Todo']].map(([n,label])=>`<button data-span="${n}">${label}</button>`).join('')}</nav><div data-chart></div></article>
@@ -717,7 +749,9 @@ function formPanel(w,edit){
   <div class="pair axis"><span>${dateLabel(days[0].date)}</span><span>${dateLabel(days.at(-1).date)}</span></div></div>
   <input type="range" min="0" max="${days.length-1}" aria-label="Elegir día" ${days.length===1?'disabled':''}>
   <aside aria-live="polite"></aside>
-  <details><summary>¿Qué significa mi porcentaje?</summary><p>El 100 % exigiría igualar a la vez tus mejores referencias disponibles y tu mayor carga sostenida. Es un índice personal orientativo. No mide tu capacidad fisiológica máxima.</p>
+  <details><summary>¿Cómo sale este porcentaje?</summary><div data-formula></div>
+  <p>El nivel compara cada señal con tu mejor referencia histórica. El peso indica cuánto cuenta ese día. Multiplicamos cada nivel por su peso y sumamos los resultados. Las cifras se redondean al mostrarlas.</p>
+  <p>El 100 % exige igualar todas las referencias que cuentan ese día. Es un índice personal orientativo y cambia si mejoras tus máximos.</p>
   <p>Pesos iniciales · 5 km 25 %, 10 km 10 %, tramos rápidos 15 %, ritmo a pulso similar 15 %, bici 15 % y carga sostenida 20 %.</p>
   <p>Por indicador usamos hasta tres esfuerzos exteriores destacados, dando más peso a los recientes. El pulso se compara con carreras a ±3 ppm. El peso baja si hay menos de tres registros. Tras 28 días sin mediciones de ese tipo, se reduce a la mitad cada 28 días.</p>
   <p>La carga suma todos los deportes y cada sesión pierde la mitad de su peso en 35 días. Si faltan referencias de rendimiento, la carga pesa más. Al principio puede ser la única señal. Las mejores referencias sirven de escala para todo el histórico y pueden cambiar al sincronizar.</p></details>`;
@@ -726,6 +760,9 @@ function formPanel(w,edit){
    const r=days[i],f=r.form,prev=series[series.length-days.length+i-1]?.form;
    slider.value=i;slider.setAttribute('aria-valuetext',dateLabel(r.date)+' · '+pct(f.value));
    cursor.style.left=coords[i][0]+'%';cursor.firstElementChild.style.top=coords[i][1]+'%';
+   const factors=[['Carga sostenida',f.base,20],...Object.entries(f.drivers).map(([k,v])=>[({run5:'Carrera 5 km',run10:'Carrera 10 km',fast:'Series',pulse:'Pulso similar',ride:'Bici'})[k],v.ratio,v.weight])];
+   const total=factors.reduce((sum,row)=>sum+row[2],0);
+   box.querySelector('[data-formula]').innerHTML=`<div class="formula-line"><span>${dateLabel(r.date)}</span><span>Nivel</span><span>Peso</span></div>${factors.map(([label,level,weight])=>`<div class="formula-line"><span>${label}</span><span>${pct(100*level)}</span><span>${pct(100*weight/total)}</span></div>`).join('')}`;
    const signals=Object.keys(f.drivers).filter(k=>f.drivers[k].age===0).map(k=>names[k]);
    const summary=signals.length?'Nueva referencia de '+signals.join(' y ')+'.':!Object.keys(f.drivers).length?'Estimación basada solo en la carga.':r.sessions?'Sin nueva medición comparable.':'Sin sesión registrada. La carga acumulada pierde peso.';
    box.querySelector('aside').innerHTML=`<div class="pair"><small>${dateLabel(r.date)}</small><b>${pct(f.value)}</b></div><p>${prev?change(Math.round((f.value-prev.value)*10)/10)+' desde ayer · ':''}${Math.round(r.hours*60)} min</p><p>${summary}</p>`;
@@ -756,9 +793,9 @@ function formPanel(w,edit){
   <div class="fm-sports">${blocks.map(b=>`<div style="--sport:${b.color}"><small>${b.label} · ${b.rows.length}</small><strong>${display(b.min)}</strong><i style="width:${100*b.min/Math.max(1,b.min,b.before)}%"></i><i style="width:${100*b.before/Math.max(1,b.min,b.before)}%"></i><span>Antes · ${display(b.before)}</span></div>`).join('')}</div>
   ${bands.length?`<div style="margin:22px 0"><small>Tiempo por esfuerzo percibido</small><div style="display:flex;gap:3px;border-radius:10px;overflow:hidden;height:10px;margin:12px 0">${bands.map(b=>`<i style="flex:${b.min};background:${b.color}"></i>`).join('')}</div><div class="fm-factors">${bands.map(b=>`<span><b style="color:${b.color}">●</b> ${b.label} · ${display(b.min)}</span>`).join('')}</div></div>`:''}
   <details><summary>Ver sesiones y esfuerzo</summary>${week.sort((a,b)=>b.d-a.d).map((r,i)=>`<button data-session="${i}">${date(r.d)} · ${esc(sportName(r.a.sport))} · ${Math.round(r.minutes)} min · ${r.rpe?r.rpe+'/10':'Valorar'} ↗</button>`).join('')}</details></section>
-  <div class="fm-head"><button data-records>Ver mis récords ↗</button><button data-profile><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>Mi perfil deportivo ↗</button></div>`;
+  <button data-profile><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg><span><strong>Mi perfil deportivo</strong><span>${[['weight','kg'],['rest','ppm en reposo'],['vo','VO₂ máx.']].filter(([id])=>Number(cfg[id])>0).map(([id,label])=>Number(cfg[id]).toLocaleString('es-ES')+' '+label).join(' · ')||'Datos personales, umbrales y objetivos'}</span></span><em aria-hidden="true">↗</em></button>`;
   board.querySelector('[data-prev]').onclick=()=>draw(offset+7);board.querySelector('[data-next]').onclick=()=>draw(Math.max(0,offset-7));board.querySelector('[data-now]').onclick=()=>draw(0);
-  board.querySelector('[data-records]').onclick=()=>navTo('records');board.querySelector('[data-profile]').onclick=edit;
+  board.querySelector('[data-profile]').onclick=edit;
   board.querySelectorAll('[data-session]').forEach((b,i)=>b.onclick=()=>openEffortReview(week[i].a));
  }
  draw(0);
