@@ -398,10 +398,15 @@ function athleteSignals(rows,today,profile={}){
   @media(max-width:480px){.sport-edit .metric-grid label{padding:10px;font-size:12px}.sport-edit .metric-grid span{display:grid;gap:0}.sport-edit .metric-grid input{font-size:21px}}
   </style><form><small>ATHLETE OS</small><h2>Mi perfil deportivo</h2><p>Edita cada valor directamente. Deja en blanco lo que aún no hayas medido.</p>
   ${groups.map(([name,start,end,color])=>`<fieldset style="--ink:${color}"><legend>${name}</legend><div class="metric-grid">${fields.slice(start,end).map(([id,label,min,max],j)=>`<label>${labels[start+j]}<span><input name="${id}" ${min==null?'placeholder="m:ss" pattern="[2-9]:[0-5][0-9]"':'placeholder="—" type="number" step="'+(['sleep','weight','bike','vo'].includes(id)?'0.1':'1')+'" min="'+min+'" max="'+max+'"'}><em>${units[start+j]}</em></span></label>`).join('')}</div></fieldset>`).join('')}
+  <fieldset style="--ink:#ffbc95"><legend>Molestias o lesiones</legend>
+  <label for="sport-discomfort">Nota personal · opcional</label>
+  <textarea id="sport-discomfort" name="discomfort" rows="3" maxlength="1000" placeholder="Zona, desde cuándo y cómo evoluciona…" style="resize:vertical;box-sizing:border-box;width:100%;padding:14px;border:1px solid #405864;border-radius:14px;background:#10212c;color:#eef6fa;font:inherit;font-size:16px"></textarea>
+  <p>Se guarda en tu perfil. No modifica el plan ni el porcentaje. Borra el texto y guarda para eliminarla.</p></fieldset>
   <label class="pref"><input type="checkbox" name="keepIntensity">Mantener intensidad tras fuerza o esfuerzo alto</label>
   <label class="pref"><input type="checkbox" name="reserveRun">Calcular zonas de carrera con frecuencia de reserva</label>
   <p role="status"></p><div class="save-row"><button type="submit">Guardar perfil</button><button type="button">Cancelar</button></div></form>`;
   const form=dlg.querySelector('form');
+  form.elements.discomfort.value=old.discomfort||"";
   form.elements.reserveRun.checked=!!old.reserveRun;
   form.elements.keepIntensity.checked=!!old.keepIntensity;
   for(const [id] of fields)form.elements[id].value=old[id]??'';
@@ -409,6 +414,7 @@ function athleteSignals(rows,today,profile={}){
   form.onsubmit=async e=>{
    e.preventDefault();const status=form.querySelector('p[role]'),save=form.querySelector('button'),data={};
    for(const [id,,min] of fields){const v=form.elements[id].value;if(v)data[id]=min==null?v:Number(v)}
+   if(form.elements.discomfort.value.trim())data.discomfort=form.elements.discomfort.value.trim();
    if(data.max&&[data.rest,data.Run,data.Ride].some(v=>v>=data.max)){status.textContent='Revisa el pulso máximo y los umbrales.';return}
    save.disabled=true;
    try{const g=goals();g.hybrid={...g.hybrid,athlete:{...data,reserveRun:form.elements.reserveRun.checked,keepIntensity:form.elements.keepIntensity.checked}};localStorage.setItem('athleteGoalsV1',JSON.stringify(g));await window.flushAthleteStateSync();dlg.close();if(document.querySelector('#predictions.active'))window.renderPredictions();refresh();await loadTrainingServerPlan()}
@@ -576,7 +582,7 @@ function formReasons(series,key){
   return {label,value:weight*(r[field]-prev[field])/max/peak};
  }).sort((a,b)=>Math.abs(b.value)-Math.abs(a.value));
 }
-function scorePerformance(series,activities){
+function scorePerformance(series,activities,notes,maxHR){
  const byDate=new Map(series.map((r,i)=>[r.date,i]));
  const samples=[],pulse=[];
  for(const a of activities){
@@ -606,12 +612,69 @@ function scorePerformance(series,activities){
   const r=series[s.i];
   if(!r.evidence[s.kind]||r.evidence[s.kind].value<s.value)r.evidence[s.kind]={...s,date:r.date};
  }
+ if(notes===undefined&&typeof readActivityNotes==='function')notes=effectiveFitnessNotes(activities,readActivityNotes());
+ if(!maxHR&&typeof localStorage!=='undefined'){
+  try{maxHR=Number(JSON.parse(localStorage.getItem('athleteGoalsV1')||'{}')?.hybrid?.athlete?.max)||Number(localStorage.getItem('athleteHrMax'))}catch{}
+ }
+ trainingResponse(series,activities,notes,maxHR);
  dailyForm(series);
+}
+function trainingResponse(series,activities,notes={},maxHR){
+ const days=new Map(series.map(r=>[r.date,r]));
+ const seen=new Set();
+ for(const r of series)r.work={cardio:0,lifting:0,other:0,strength:false,estimated:0};
+ for(const a of activities){
+  const r=days.get(String(a.date).slice(0,10));if(!r)continue;
+  const key=[a.date,a.sport,a.distance_km||0,a.moving_s||0].join('|');
+  const id=String(a.strava_id||a.id||key);if(seen.has(id))continue;seen.add(id);
+  const minutes=(+a.moving_s||+a.elapsed_s||0)/60;
+  const lift=a.sport==='Weight Training',bike=a.sport==='Ride';
+  if(lift)r.work.strength=true;
+  if(!(minutes>0&&Number.isFinite(minutes)))continue;
+  const rpe=Number(notes[key]?.effort),hr=+a.avg_hr;
+  let intensity=1;
+  if(rpe>=1&&rpe<=10)intensity=rpe/5;
+  else{
+   r.work.estimated++;
+   if(!lift&&maxHR>=140&&hr>=65&&hr<=maxHR)intensity=Math.max(.4,Math.min(2,(hr/maxHR/.75)**3));
+   else if(!lift&&+a.relative_effort>0)intensity=Math.max(.4,Math.min(2,a.relative_effort/minutes));
+   else if(r.evidence.fast&&a.sport==='Run')intensity=1.3;
+  }
+  r.work[lift?'lifting':bike||a.sport==='Run'?'cardio':'other']+=minutes*intensity;
+ }
+ let slow=0,quick=0,stress=0;
+ const priorGym=[];
+ for(const [i,r] of series.entries()){
+  const w=r.work,n=notes['strength:'+r.date];
+  if(!w.strength&&n?.state==='done'){
+   w.strength=true;
+   if(+n.minutes>0){w.lifting=+n.minutes;w.estimated++}
+  }
+  while(priorGym.length&&priorGym[0]<=i-7)priorGym.shift();
+  const gym=w.strength?(w.lifting||15):0;
+  // A duration-free check-in contributes a small frequency credit, never invented minutes.
+  const credit=w.strength?Math.min(50,gym*.35+6)/(1+.25*priorGym.length):0;
+  if(w.strength)priorGym.push(i);
+  w.gymDays=priorGym.length;
+  w.load=w.cardio+w.other+gym;
+  const stimulus=w.cardio+.5*w.other+credit;
+  // Difference of exponentials. A single dose peaks about 14 days later.
+  slow=slow*Math.exp(-1/42)+stimulus;
+  quick=quick*Math.exp(-1/6)+stimulus;
+  stress=stress*Math.exp(-1/3)+w.load;
+  w.adapted=(slow-quick)/(1/(1-Math.exp(-1/42))-1/(1-Math.exp(-1/6)));
+  w.acute=stress*(1-Math.exp(-1/3));
+ }
+ const ref=Math.max(1,...series.map(r=>r.work.adapted));
+ for(const {work:w} of series){
+  w.base=Math.sqrt(w.adapted/ref);
+  w.penalty=Math.min(8,6*Math.max(0,w.acute-w.adapted)/Math.max(30,ref));
+ }
 }
 function dailyForm(series){
  // Fixed personal benchmarks across the chart. Only past observations enter a day's estimate.
- const weights={run5:25,run10:10,fast:15,pulse:15,ride:15};
- const maxLoad=Math.max(0,...series.map(r=>+r.chronic_load||0));
+ const weights={run5:15,run10:7,fast:10,pulse:12,ride:11};
+
  const history=Object.fromEntries(Object.keys(weights).map(k=>[k,[]]));
  const best={};
  const pulses=series.map(r=>r.evidence?.pulse).filter(Boolean);
@@ -638,9 +701,10 @@ function dailyForm(series){
    drivers[k]={ratio,age,weight:weight*confidence};
    sum+=weight*confidence*ratio;mass+=weight*confidence;
   }
-  const base=maxLoad?(r.chronic_load||0)/maxLoad:0;
-  const value=(20*base+sum)/(20+mass);
-  r.form={value:Math.round(1000*value)/10,base,drivers,age:i-latest,coverage:mass/80};
+  const base=r.work.base;
+  const underlying=100*(45*base+sum)/(45+mass);
+  const value=Math.max(0,underlying-r.work.penalty);
+  r.form={value:Math.round(value*10)/10,underlying,base,drivers,age:i-latest,coverage:mass/55};
  }
 }
 function fitnessStat(kind,s){
@@ -715,7 +779,12 @@ function formPanel(w,edit,cfg){
  <article style="--tone:#78e1f6"><small>Volumen · 8 semanas</small><h2>${duration(weekly[7].mins)}</h2><p>Entrenamiento de los últimos 7 días</p>
  <div class="weeks">${weekly.map((v,i)=>`<button data-week="${i}" aria-label="Hace ${7-i} semanas · ${v.mins} minutos"><i style="height:${100*v.mins/top}%"></i></button>`).join('')}</div>
  <div class="axis pair"><span>Hace 8 semanas</span><span>Hoy</span></div><aside data-volume></aside>
- <footer><small>Carga de los últimos 7 días</small><h2>${w.loadChange==null?'Sin base suficiente':w.loadChange===0?'En tu media':Math.abs(w.loadChange)+' % '+(w.loadChange>0?'más':'menos')}</h2><p>Frente a la media semanal de las cuatro semanas anteriores.</p><details><summary>Cómo contamos el esfuerzo</summary><p>Multiplicamos cada minuto por el esfuerzo que registraste dividido entre 5, con límites de 0,5 y 1,5. Sin valoración usamos 1. Esta cifra describe el trabajo acumulado.</p></details></footer></article>`;
+ <footer data-load></footer></article>`;
+ const weeklyLoad=rows=>rows.reduce((t,r)=>t+(r.work?.load||0),0);
+ const currentLoad=weeklyLoad(series.slice(-7)),baseline=weeklyLoad(series.slice(-35,-7))/4;
+ const loadChange=series.length>=35&&baseline>0?Math.round(100*(currentLoad/baseline-1)):null;
+ const lastWeek=series.slice(-7),gym=lastWeek.filter(r=>r.work?.strength).length;
+ hero.querySelector('[data-load]').innerHTML=`<small>Carga de los últimos 7 días</small><h2>${loadChange==null?'Sin base suficiente':!loadChange?'En tu media':Math.abs(loadChange)+' % '+(loadChange>0?'más':'menos')}</h2><p>Frente a la media semanal de las cuatro semanas anteriores.</p><p>${gym} ${gym===1?'día':'días'} de fuerza · ${lastWeek.reduce((t,r)=>t+(r.work?.estimated||0),0)} sesiones con esfuerzo estimado</p><details><summary>Cómo contamos el esfuerzo</summary><p>Duración × esfuerzo / 5. Con 30 min a 3/10 sumas 18 unidades y a 8/10 sumas 48. Si falta tu valoración usamos pulso, esfuerzo relativo, tramos rápidos o solo duración. Una fuerza marcada sin duración suma 15 unidades, sin añadir minutos al volumen.</p></details>`;
  const day=d=>new Date(d*86400000).toLocaleDateString('es-ES',{day:'numeric',month:'short',timeZone:'UTC'});
  function volume(i){
   const v=weekly[i],end=w.today-(7-i)*7;
@@ -750,22 +819,23 @@ function formPanel(w,edit,cfg){
   <input type="range" min="0" max="${days.length-1}" aria-label="Elegir día" ${days.length===1?'disabled':''}>
   <aside aria-live="polite"></aside>
   <details><summary>¿Cómo sale este porcentaje?</summary><div data-formula></div>
-  <p>El nivel compara cada señal con tu mejor referencia histórica. El peso indica cuánto cuenta ese día. Multiplicamos cada nivel por su peso y sumamos los resultados. Las cifras se redondean al mostrarlas.</p>
-  <p>El 100 % exige igualar todas las referencias que cuentan ese día. Es un índice personal orientativo y cambia si mejoras tus máximos.</p>
-  <p>Pesos iniciales · 5 km 25 %, 10 km 10 %, tramos rápidos 15 %, ritmo a pulso similar 15 %, bici 15 % y carga sostenida 20 %.</p>
-  <p>Por indicador usamos hasta tres esfuerzos exteriores destacados, dando más peso a los recientes. El pulso se compara con carreras a ±3 ppm. El peso baja si hay menos de tres registros. Tras 28 días sin mediciones de ese tipo, se reduce a la mitad cada 28 días.</p>
-  <p>La carga suma todos los deportes y cada sesión pierde la mitad de su peso en 35 días. Si faltan referencias de rendimiento, la carga pesa más. Al principio puede ser la única señal. Las mejores referencias sirven de escala para todo el histórico y pueden cambiar al sincronizar.</p></details>`;
+  <p>La base recoge el trabajo que vas asimilando. Una sesión aporta poco el primer día, alcanza su mayor efecto estimado hacia las dos semanas y luego va perdiendo peso. Las sesiones de fuerza cuentan más para la fatiga que para la mejora aeróbica.</p>
+  <p>Combinamos esa base (45 %) con carrera de 5 km (15 %), 10 km (7 %), series (10 %), ritmo a pulso similar (12 %) y bici (11 %). Cada señal se compara con su mejor referencia personal. La tabla muestra los pesos efectivos tras ajustar los datos disponibles.</p>
+  <p>Usamos hasta tres esfuerzos exteriores destacados por indicador. Comparamos el pulso a ±3 ppm. Con menos de tres referencias o después de 28 días sin datos, ese indicador pesa menos.</p>
+  <p>Si la carga reciente supera la asimilada, descontamos hasta 8 puntos de fatiga estimada. Es una orientación, no una medición fisiológica. Al sincronizar pueden cambiar las referencias históricas.</p></details>`;
   const slider=box.querySelector('input'),track=box.querySelector('.timeline'),cursor=track.querySelector('[data-cursor]');
   function inspect(i){
    const r=days[i],f=r.form,prev=series[series.length-days.length+i-1]?.form;
    slider.value=i;slider.setAttribute('aria-valuetext',dateLabel(r.date)+' · '+pct(f.value));
    cursor.style.left=coords[i][0]+'%';cursor.firstElementChild.style.top=coords[i][1]+'%';
-   const factors=[['Carga sostenida',f.base,20],...Object.entries(f.drivers).map(([k,v])=>[({run5:'Carrera 5 km',run10:'Carrera 10 km',fast:'Series',pulse:'Pulso similar',ride:'Bici'})[k],v.ratio,v.weight])];
+   const factors=[['Base asimilada',f.base,45],...Object.entries(f.drivers).map(([k,v])=>[({run5:'Carrera 5 km',run10:'Carrera 10 km',fast:'Series',pulse:'Pulso similar',ride:'Bici'})[k],v.ratio,v.weight])];
    const total=factors.reduce((sum,row)=>sum+row[2],0);
    box.querySelector('[data-formula]').innerHTML=`<div class="formula-line"><span>${dateLabel(r.date)}</span><span>Nivel</span><span>Peso</span></div>${factors.map(([label,level,weight])=>`<div class="formula-line"><span>${label}</span><span>${pct(100*level)}</span><span>${pct(100*weight/total)}</span></div>`).join('')}`;
    const signals=Object.keys(f.drivers).filter(k=>f.drivers[k].age===0).map(k=>names[k]);
-   const summary=signals.length?'Nueva referencia de '+signals.join(' y ')+'.':!Object.keys(f.drivers).length?'Estimación basada solo en la carga.':r.sessions?'Sin nueva medición comparable.':'Sin sesión registrada. La carga acumulada pierde peso.';
-   box.querySelector('aside').innerHTML=`<div class="pair"><small>${dateLabel(r.date)}</small><b>${pct(f.value)}</b></div><p>${prev?change(Math.round((f.value-prev.value)*10)/10)+' desde ayer · ':''}${Math.round(r.hours*60)} min</p><p>${summary}</p>`;
+   const summary=signals.length?'Nueva referencia de '+signals.join(' y ')+'.':!Object.keys(f.drivers).length?'Estimación basada solo en la carga.':r.work.strength?'La fuerza cuenta en tu carga.':r.sessions?'Trabajo pendiente de asimilar.':'Sin sesión registrada.';
+   const penalty=Math.max(0,Math.round(f.underlying*10)/10-f.value);
+   box.querySelector('aside').innerHTML=`<div class="pair"><small>${dateLabel(r.date)}</small><b>${pct(f.value)}</b></div><p>${prev?change(Math.round((f.value-prev.value)*10)/10)+' desde ayer · ':''}${Math.round(r.hours*60)} min</p><div class="pair" style="border-top:1px solid #ffffff17;padding-top:10px;font-size:13px"><span>Forma de fondo <strong style="color:#caf889">${pct(f.underlying)}</strong></span><span>Fatiga estimada <strong style="color:#ffc49c">${penalty>.04?'−'+penalty.toFixed(1).replace('.',','):'0'} pts</strong></span></div><p>${summary}</p>`;
+
   }
   slider.oninput=()=>inspect(+slider.value);
   const pick=e=>{const b=track.getBoundingClientRect();inspect(Math.round(Math.min(1,Math.max(0,(e.clientX-b.left)/b.width))*(days.length-1)))};
