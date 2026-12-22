@@ -568,8 +568,9 @@ function scorePerformance(series,activities){
   if(speed<5||speed>24)continue;
   const m=Array.isArray(a.samples)&&a.samples.every(Array.isArray)?measuredRunWindows(a):{fast:[]};
   for(const d of [5,10]){
-   const seconds=(d===5?m.five:m.ten)||(km===d?t:0);
-   if(seconds>=150*d)add('run'+d,d*3600/seconds);
+   const split=d===5?m.five:m.ten;
+   const seconds=split||(km>=d&&km<=d*1.01?t:0);
+   if(seconds>=150*d)add('run'+d,d*3600/seconds,{fullKm:split?0:km});
   }
   if(m.fast.length>=3)add('fast',m.fast.reduce((v,x)=>v+3600/x.pace,0)/m.fast.length,{reps:m.fast.length});
   else if(t>=1200&&hr>=110&&hr<=190&&a.moving_s>=.97*t&&!(a.elevation_m/km>18))
@@ -609,7 +610,7 @@ function formPanel(w,edit){
  if(!hero){hero=document.createElement('div');hero.id='fm-top';chart.before(hero)}
  root.querySelector('.score-page-head p').textContent='Tus marcas, el esfuerzo que te cuestan y la carga que acumulas.';
  const defs={
-  run5:['5 km','#cefa85','Mejor tramo continuo de 5 km con GPS. Incluye entrenamientos y competiciones.'],
+  run5:['5 km','#cefa85','Mejor tramo continuo de 5 km con GPS.'],
   run10:['10 km','#ff92b4','Mejor tramo continuo de 10 km con GPS. Un rodaje puede quedar lejos de tu ritmo de competición.'],
   pulse:['Pulso','#76e4c4','Último ritmo medio en carreras continuas de al menos 20 min, a ±3 ppm de la más reciente. El calor y el terreno pueden influir.'],
   fast:['Series','#bba6ff','Media de los 3 a 5 tramos rápidos de tres minutos detectados en una sesión. Pueden diferir de las vueltas del reloj.'],
@@ -668,14 +669,16 @@ function formPanel(w,edit){
   hero.dataset.metric=k;hero.style.setProperty('--tone',color);
   hero.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===k));
   const box=hero.querySelector('[data-chart]'),value=s=>fitnessStat(k,s);
-  const extra=s=>!s?'':s.hr?' · '+s.hr+' ppm':s.reps?' · '+s.reps+' tramos':s.km?' · '+Math.round(s.km)+' km':'';
-  const diff=gain==null?'':(gain>0?'+':'')+gain.toFixed(1).replace('.',',')+' % de velocidad';
-  const pace=current&&k.startsWith('run')?' · '+fitnessStat('fast',current):'';
+  const extra=s=>!s?'':s.fullKm?' · Total de '+s.fullKm.toLocaleString('es-ES',{maximumFractionDigits:3})+' km':s.hr?' · '+s.hr+' ppm':s.reps?' · '+s.reps+' tramos':s.km?' · '+Math.round(s.km)+' km':'';
+  const change=gain==null?0:k==='ride'?Math.round((current.value-previous.value)*10)/10:Math.round((k==='run5'?5:k==='run10'?10:1)*3600/previous.value)-Math.round((k==='run5'?5:k==='run10'?10:1)*3600/current.value);
+  const abs=Math.abs(change);
+  const diff=gain==null?'':!change?'Mismo registro':(k==='ride'?abs.toLocaleString('es-ES')+' km/h':(abs>=60?Math.floor(abs/60)+' min ':'')+abs%60+' s'+(k.startsWith('run')?'':'/km'))+(change>0?' más rápido':' más lento');
+  const pace=current&&k.startsWith('run')?' · '+fitnessStat('fast',current.fullKm?{value:current.value*current.fullKm/(k==='run5'?5:10)}:current):'';
   box.innerHTML=`<div class="pair"><div><small>${k==='pulse'?'Último ritmo a pulso similar':k==='fast'?'Mejor ritmo de series':'Mejor registro · '+label} · 42 días</small>
   <div class="big">${value(current)}</div><p>${current?fmtDate(current)+extra(current)+pace:'Sin medición reciente'}</p></div>
   <aside><small>42 días anteriores</small><b>${value(previous)}</b><p>${previous?fmtDate(previous)+extra(previous):'Sin referencia comparable'}</p></aside></div>
-  ${diff?`<p><b style="color:var(--tone)">${diff}</b> · ${recent.length} registros frente a ${before.length}</p>`:''}
-  <footer class="pair"><small>Histórico · ${all.length} registros</small><span>${peak?'Mejor · '+value(peak):''}</span></footer>`;
+  ${diff?`<p><b style="color:var(--tone)">${diff}</b> · ${recent.length} ${recent.length===1?"registro":"registros"} frente a ${before.length}</p>`:''}
+  <footer class="pair"><small>Histórico · ${all.length} ${all.length===1?"registro":"registros"}</small><span>${peak?'Mejor · '+value(peak):''}</span></footer>`;
   if(all.length){
    const min=Math.min(...all.map(s=>s.value)),max=peak.value;
    const pts=all.map(s=>[all.length===1?50:100*(s.i-all[0].i)/(all.at(-1).i-all[0].i),max===min?50:90-80*(s.value-min)/(max-min)]);
@@ -694,7 +697,7 @@ function formPanel(w,edit){
    track.onclick=e=>{const b=track.getBoundingClientRect(),x=100*(e.clientX-b.left)/b.width;inspect(pts.reduce((a,v,i)=>Math.abs(v[0]-x)<Math.abs(pts[a][0]-x)?i:a,0))};
    inspect(all.length-1);
   }
-  box.insertAdjacentHTML('beforeend',`<details><summary>Qué mide esta gráfica</summary><p>${info} Cada punto corresponde a un día con datos de exterior. Más arriba significa mayor velocidad. Las líneas unen observaciones y no estiman los días intermedios. El cambio entre periodos compara registros, no mide tu capacidad máxima.</p></details>`);
+  box.insertAdjacentHTML('beforeend',`<details><summary>Qué mide esta gráfica</summary><p>${info} ${k.startsWith('run')?'Si falta el parcial, mostramos el tiempo total de recorridos hasta un 1 % más largos. La diferencia incluye rodajes y pruebas de distinto esfuerzo. ':''}Cada punto corresponde a un día con datos de exterior. Más arriba significa mayor velocidad. Las líneas unen observaciones y no estiman los días intermedios. El cambio entre periodos compara registros, no mide tu capacidad máxima.</p></details>`);
  }
  hero.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>show(b.dataset.kind));
  show(defs[hero.dataset.metric]?hero.dataset.metric:Object.keys(stats).find(k=>stats[k].current)||'run5');
