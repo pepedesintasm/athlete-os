@@ -547,6 +547,51 @@
 #overview .goal-disciplines span{font-size:12px;padding:8px 10px;border-radius:12px;background:#ffffff0b}
 #overview .annual-activity-card{margin-top:18px}
 @media(max-width:760px){#overview .performance-milestones{grid-template-columns:minmax(0,1fr)}#overview .product-intro{align-items:flex-start;flex-direction:column;gap:6px}#overview #product-date{border:0;background:none;padding:0;margin:0}#overview .product-today h2{max-width:100%}#week .week-detail-card .week-graph-layout>div{padding:12px}#week .week-table .activity-row{padding:12px 8px;gap:6px}}
+#overview .annual-activity-card{background:radial-gradient(ellipse at 10% 0%,#1e404e,transparent 58%),#0e1c26!important;border-color:#334d5b!important;font-variant-numeric:tabular-nums;container-type:inline-size}
+#overview .annual-activity-head{flex-direction:row;align-items:center;gap:8px}
+#overview #annual-activity-title{font-size:clamp(21px,2.2vw,30px);letter-spacing:-.05em;line-height:1.1;margin:8px 0}
+#overview .annual-year-select{display:block;width:auto}
+#overview #activity-year-select,#year-expand{min-height:42px;width:auto;border:1px solid #405762;border-radius:13px;background:#0d1923;color:#d5f5f8;padding:8px 12px;font-size:13px;cursor:pointer}
+#overview .annual-activity-summary{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px;margin:17px 0 20px;font-size:12px;color:#b1c6d0}
+#overview .annual-activity-summary div{border-radius:16px;background:#06131b77;padding:14px;min-width:0}
+#overview .annual-activity-summary strong{display:block;font-size:clamp(20px,3.8cqw,35px);margin-bottom:4px;color:#ceff94;letter-spacing:-.045em;line-height:1.2}
+#overview .annual-activity-summary div:nth-child(2) strong{color:#7fe7f3}
+#overview .annual-activity-summary div:last-child strong{color:#d1baff}
+.year-tools,#overview .annual-month h3{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:15px}
+#year-bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin:14px 0 22px}
+#year-bars button{display:grid;gap:8px;justify-items:center;min-width:0;padding:4px 0;background:none;color:#b3c9d4;font-size:12px;border:0;text-transform:capitalize;cursor:pointer;border-radius:9px}
+#year-bars button span{width:68%;max-width:42px;height:95px;display:flex;align-items:end;background:#ffffff08;border-radius:8px;overflow:hidden}
+#year-bars i{display:block;width:100%;border-radius:8px;background:linear-gradient(#69ccd8,#255361)}
+#year-bars button:is(:hover,[aria-pressed=true],:focus-visible){color:#d1ff96;background:#bcf8840c}
+#year-bars button:is(:hover,[aria-pressed=true]) i{background:linear-gradient(#d5ff91,#66b990)}
+#overview .annual-activity-calendar{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))!important}
+#overview .annual-activity-calendar.year-focus{grid-template-columns:1fr 1fr!important}
+#overview .annual-month,#overview .year-split{border-radius:19px;border:1px solid #ffffff0e;background:#08151ec4;padding:15px!important;min-width:0}
+#overview .annual-month h3{margin:0 0 12px}
+#overview .annual-month h3 small{font-size:12px;color:#c5f893;text-transform:none}
+#overview .annual-calendar-day{border-radius:6px;background:#ffffff06;color:#849ba7;aspect-ratio:auto;height:24px;font-size:11px}
+#overview .year-focus .annual-calendar-day{height:30px;font-size:12px}
+#overview .annual-weekdays span{font-size:10px;color:#9eb3bd}
+#overview .annual-calendar-day[data-level="1"],#overview .annual-calendar-legend span:first-child i{background:#215362;color:#bbf6fc}
+#overview .annual-calendar-day[data-level="2"],#overview .annual-calendar-legend span:nth-child(2) i{background:#65d5c9;color:#09262c}
+#overview .annual-calendar-day[data-level="3"],#overview .annual-calendar-legend span:last-child i{background:#c9fa88;color:#183207}
+#overview .annual-calendar-legend{justify-content:center;flex-wrap:wrap;font-size:11px;color:#afc3cf;margin-top:16px}
+#overview .annual-calendar-legend i{border-radius:4px}
+.year-split small{text-transform:uppercase;letter-spacing:.1em;color:#9ddce8;font-size:11px}
+.year-split h3{font-size:clamp(17px,3.2cqw,25px);letter-spacing:-.04em;margin:8px 0 18px}
+.year-sport{display:grid;grid-template-columns:1fr auto;gap:7px;margin:13px 0;font-size:13px;color:#c8dce4}
+.year-sport div{grid-column:1/-1;background:#ffffff0b;border-radius:8px}
+.year-sport i{display:block;height:6px;border-radius:8px}
+@container(max-width:540px){
+ #overview .annual-activity-calendar.year-focus{grid-template-columns:minmax(0,1fr)!important}
+ #overview .annual-activity-summary{gap:5px;font-size:10px;grid-template-columns:1fr 1fr 1.55fr}
+ #overview .annual-activity-summary div{padding:10px 6px;border-radius:11px}
+ #overview .annual-activity-summary strong{font-size:clamp(14px,4.7cqw,21px)}
+ #year-bars button{font-size:10px}
+ #year-bars button span{height:68px}
+ #year-expand{font-size:11px;padding:7px}
+ .year-tools{font-size:13px}
+}
 </style></head>
 <body>
 <section class="auth-screen" id="auth-screen" aria-live="polite">
@@ -610,7 +655,12 @@
           <article class="card stat"><div class="stat-top"><span>DESNIVEL ACUMULADO</span><span class="stat-icon" style="color:#b8ff3b"><svg viewBox="0 0 24 24" aria-label="Desnivel"><path d="m3 19 7-12 4 7 2-3 5 8H3Z"/><path d="m10 7 1.5 2.5"/></svg></span></div><div class="value" id="stat-elev">— <span class="unit">m</span></div><div class="stat-foot">en actividades con dato disponible</div></article>
           <article class="card stat stat-streak"><div class="stat-top"><span>RACHA DEPORTIVA</span><span class="stat-icon" aria-hidden="true">✦</span></div><div class="value" id="stat-streak">—</div><div class="stat-foot" id="streak-foot">semanas consecutivas</div></article>
         </div>
-        <section class="card annual-activity-card" aria-labelledby="annual-activity-title"><div class="annual-activity-head"><div><div class="period-kicker">TU CONSTANCIA, DÍA A DÍA</div><h2 id="annual-activity-title">Tu año de actividad</h2><p>Un punto por cada sesión registrada; los días con varias muestran su cantidad.</p></div><label class="annual-year-select">Año<select id="activity-year-select" aria-label="Año del calendario"></select></label></div><div class="annual-activity-summary"><strong id="annual-active-days">—</strong><span>días activos</span><i aria-hidden="true"></i><strong id="annual-session-count">—</strong><span>sesiones</span></div><div class="annual-activity-calendar" id="annual-activity-calendar"></div><div class="annual-calendar-legend"><span><i class="one-session"></i>1 sesión</span><span><i class="many-sessions">2</i>varias sesiones</span></div></section><div class="summary-feature-row"><article class="card distribution-card summary-distribution"><div class="card-head"><div><h2>Cómo entrenas</h2><p>Actividades por disciplina</p></div></div><div class="donutbox"><div class="donut" id="donut"></div><div class="donut-center"><strong id="donut-total">—</strong><small>sesiones</small></div></div><div class="dist-list" id="dist-list"></div></article><div class="summary-milestones"><div class="records-head">Hitos de tu histórico</div><div class="records-strip" id="records-strip"></div></div></div>
+        <section class="card annual-activity-card" aria-labelledby="annual-activity-title"><div class="annual-activity-head"><div><div class="period-kicker">TU CONSTANCIA, DÍA A DÍA</div><h2 id="annual-activity-title">Tu año de actividad</h2></div><label class="annual-year-select"><select id="activity-year-select" aria-label="Año del calendario"></select></label></div>
+<div class="annual-activity-summary"><div><strong id="annual-active-days">—</strong>días activos</div><div><strong id="annual-session-count">—</strong>sesiones</div><div><strong id="annual-hours">—</strong>tiempo total</div></div>
+<div class="year-tools"><b>Días activos por mes</b><button type="button" id="year-expand" aria-controls="annual-activity-calendar">Ver todo el año</button></div>
+<div id="year-bars" aria-label="Selecciona un mes"></div>
+<div class="annual-activity-calendar" id="annual-activity-calendar"></div>
+<div class="annual-calendar-legend"><span><i></i>1 sesión</span><span><i></i>2 sesiones</span><span><i></i>3 o más</span></div></section><div class="summary-feature-row"><article class="card distribution-card summary-distribution"><div class="card-head"><div><h2>Cómo entrenas</h2><p>Actividades por disciplina</p></div></div><div class="donutbox"><div class="donut" id="donut"></div><div class="donut-center"><strong id="donut-total">—</strong><small>sesiones</small></div></div><div class="dist-list" id="dist-list"></div></article><div class="summary-milestones"><div class="records-head">Hitos de tu histórico</div><div class="records-strip" id="records-strip"></div></div></div>
         <div class="lower overview-recent">
           <article class="card activity-card"><div class="card-head"><div><h2>Actividad reciente</h2><p>Las últimas sesiones de tu histórico</p></div><button class="see-all" data-goto="activities">Ver histórico&nbsp; →</button></div><div class="table-wrap"><table><thead><tr><th>Actividad</th><th>Fecha</th><th>Distancia</th><th>Tiempo</th><th>Desnivel</th></tr></thead><tbody id="recent-body"></tbody></table></div></article>
           
@@ -1572,7 +1622,40 @@ function renderAnnualActivityCalendar(requestedYear=null){
   const counts=new Map();for(const v of dates){if(v.date.getFullYear()!==year)continue;const k=v.a.date.slice(0,10);counts.set(k,(counts.get(k)||0)+1)}
   const activeDays=counts.size,sessions=[...counts.values()].reduce((sum,n)=>sum+n,0);document.getElementById("annual-active-days").textContent=fmt(activeDays);document.getElementById("annual-session-count").textContent=fmt(sessions);
   const weekdays=["L","M","X","J","V","S","D"],monthNames=new Intl.DateTimeFormat("es-ES",{month:"long"});
-  host.innerHTML=Array.from({length:12},(_,month)=>{const first=new Date(year,month,1),days=new Date(year,month+1,0).getDate(),offset=(first.getDay()+6)%7,cells=Math.ceil((offset+days)/7)*7,weekdayHtml=weekdays.map(d=>`<span>${d}</span>`).join(""),dayHtml=Array.from({length:cells},(_,i)=>{const day=i-offset+1;if(day<1||day>days)return'<span class="annual-calendar-empty"></span>';const key=`${year}-${String(month+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`,n=counts.get(key)||0,label=new Intl.DateTimeFormat("es-ES",{day:"numeric",month:"long",year:"numeric"}).format(new Date(year,month,day)),sessionText=n?`${n} ${n===1?"sesión":"sesiones"}`:"sin actividad",level=n?Math.min(3,n):0;return`<span class="annual-calendar-day${n?" has-activity":""}" data-level="${level}" title="${label} · ${sessionText}" aria-label="${label}: ${sessionText}"><span>${day}</span>${n?`<i>${n}</i>`:""}</span>`}).join("");return`<article class="annual-month"><h3>${monthNames.format(first)}</h3><div class="annual-month-grid annual-weekdays">${weekdayHtml}</div><div class="annual-month-grid">${dayHtml}</div></article>`}).join("");
+  const now=new Date(),months=Array.from({length:12},(_,i)=>({name:monthNames.format(new Date(year,i,1)),active:0,sessions:0,seconds:0,sports:new Map()}));
+  for(const key of counts.keys())months[Number(key.slice(5,7))-1].active++;
+  for(const {a,date} of dates){
+    if(date.getFullYear()!==year)continue;
+    const m=months[date.getMonth()],sport=a.sport||'Other';
+    m.sessions++;m.seconds+=Number(a.moving_s)||Number(a.elapsed_s)||0;
+    m.sports.set(sport,(m.sports.get(sport)||0)+1);
+  }
+  const clock=sec=>{const n=Math.round(sec/60);return n<60?n+' min':Math.floor(n/60)+' h'+(n%60?' '+n%60+' min':'')};
+  document.getElementById('annual-hours').textContent=clock(months.reduce((sum,m)=>sum+m.seconds,0));
+  const bars=document.getElementById('year-bars'),expand=document.getElementById('year-expand'),peak=Math.max(1,...months.map(m=>m.active));
+  let chosen=year===currentYear?now.getMonth():Math.max(0,months.map(m=>m.active>0).lastIndexOf(true)),all=false;
+  bars.innerHTML=months.map((m,i)=>`<button type="button" aria-label="${m.name} · ${m.active} días activos"><b>${m.active||'–'}</b><span><i style="height:${100*m.active/peak}%"></i></span>${m.name.slice(0,3)}</button>`).join('');
+  function calendar(m,i){
+    const offset=(new Date(year,i,1).getDay()+6)%7,days=new Date(year,i+1,0).getDate();
+    let cells='<span></span>'.repeat(offset);
+    for(let d=1;d<=days;d++){
+      const key=[year,String(i+1).padStart(2,'0'),String(d).padStart(2,'0')].join('-'),n=counts.get(key)||0;
+      const label=d+' de '+m.name+' · '+n+(n===1?' sesión':' sesiones');
+      cells+=`<span class="annual-calendar-day" data-level="${Math.min(n,3)}" title="${label}" aria-label="${label}">${d}</span>`;
+    }
+    return `<article class="annual-month"><h3>${m.name}<small>${m.active} días</small></h3><div class="annual-month-grid annual-weekdays">${weekdays.map(x=>'<span>'+x+'</span>').join('')}</div><div class="annual-month-grid">${cells}</div></article>`;
+  }
+  function show(){
+    const m=months[chosen];
+    expand.textContent=all?'Ver un mes':'Ver todo el año';
+    expand.setAttribute('aria-expanded',String(all));
+    [...bars.children].forEach((btn,i)=>btn.setAttribute('aria-pressed',String(!all&&chosen===i)));
+    host.classList.toggle('year-focus',!all);
+    host.innerHTML=all?months.map(calendar).join(''):calendar(m,chosen)+`<div class="year-split" aria-live="polite"><small>${m.name} · ${year}</small><h3>${m.sessions?m.sessions+(m.sessions===1?' sesión':' sesiones')+' · '+clock(m.seconds):'Sin sesiones registradas'}</h3>${[...m.sports].sort((a,b)=>b[1]-a[1]).map(([sport,n])=>`<div class="year-sport"><span>${esc(sportName(sport))}</span><b>${n}</b><div><i style="background:${sportColor(sport)};width:${100*n/m.sessions}%"></i></div></div>`).join('')}</div>`;
+  }
+  [...bars.children].forEach((btn,i)=>btn.onclick=()=>{chosen=i;all=false;show()});
+  expand.onclick=()=>{all=!all;show()};
+  show();
 }
 
 function renderScoreHistory(mode="daily"){
