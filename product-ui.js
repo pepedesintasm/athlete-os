@@ -14,10 +14,11 @@
     const week = all.filter(a => dateOf(a) >= weekStart);
     const activeDays = new Set(week.map(dateOf));
     el('product-date').textContent = new Intl.DateTimeFormat('es-ES',{weekday:'long',day:'numeric',month:'long'}).format(now);
-    el('product-week-label').textContent = `Semana del ${new Intl.DateTimeFormat('es-ES',{day:'numeric',month:'short'}).format(monday)}`;
+    el('product-week-label').textContent = 'Ver semana →';
     el('product-week-count').textContent = activeDays.size;
     el('product-week-ring').style.setProperty('--week-progress',`${activeDays.size/7*100}%`);
-    el('product-week-copy').textContent = week.length ? `${week.length} ${week.length===1?'sesión registrada':'sesiones registradas'} esta semana. Cada una suma.` : 'Tu semana está abierta. Elige tu próximo paso.';
+    const minutes=Math.round(week.reduce((n,a)=>n+(Number(a.moving_s)||Number(a.elapsed_s)||0),0)/60);
+    el('product-week-copy').textContent = week.length ? `${week.length} ${week.length===1?'sesión':'sesiones'} · ${minutes>=60?Math.floor(minutes/60)+' h ':''}${minutes%60} min` : 'Sin sesiones esta semana';
     el('product-week-days').innerHTML = ['L','M','X','J','V','S','D'].map((label,i)=>{
       const d=new Date(monday);d.setDate(d.getDate()+i);const key=dayKey(d),count=week.filter(a=>dateOf(a)===key).length;
       return `<span class="product-day ${count?'trained':''} ${key===today?'current':''} ${key>today?'future':''}" title="${esc(d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric'}))}: ${count} sesiones"><span>${label}</span><b>${count?'✓':d.getDate()}</b></span>`;
@@ -34,9 +35,9 @@
     const duration=card?.querySelector('.training-day-duration')?.textContent;
     const todayRows=week.filter(a=>dateOf(a)===today);
     el('product-today-kicker').textContent = all.length ? (todayRows.length?'TU PLAN · YA HAS SUMADO HOY':'TU PLAN PARA HOY') : 'TU NUEVO PUNTO DE PARTIDA';
-    el('product-today-title').textContent = all.length ? title || 'Un paso a tu ritmo.' : 'Empieza por lo que ya has hecho.';
+    el('product-today-title').textContent = all.length ? title || 'Tu entrenamiento de hoy' : 'Empieza por lo que ya has hecho.';
     el('product-today-copy').textContent = all.length ? (card?.classList.contains('rest')?'Recuperar también forma parte del plan. Guarda energía para tu próxima sesión.':'Tienes los ejercicios, los tiempos y cada bloque en tu plan. Ábrelo y céntrate en el siguiente paso.') : 'Conecta Strava o añade una actividad. Aquí verás tu semana, tu constancia y qué toca después.';
-    el('product-today-duration').textContent = all.length ? duration || 'Tu semana, organizada' : 'Tu historial · Tus objetivos';
+    el('product-today-duration').textContent = all.length ? duration || 'Plan semanal' : 'Tu historial · Tus objetivos';
     el('product-today-action').textContent = all.length ? 'Ver la sesión de hoy' : 'Añadir mi primera actividad';
     el('product-today-action').dataset.productGoto = all.length ? 'training':'add';
     el('product-today-icon').innerHTML = all.length ? card?.querySelector('.training-day-sport-icons')?.innerHTML || sportIcons.Run : sportIcons.Run;
@@ -200,11 +201,11 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const m=summaryStreak(),race=goal(),target=race&&/^\d{4}-\d{2}-\d{2}$/.test(race.date)?new Date(race.date+'T12:00:00'):null;
   const today=new Date();today.setHours(12,0,0,0);const days=target?Math.max(0,Math.round((target-today)/86400000)):0;
   const dateLabel=target?target.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}):'';
-  host.innerHTML=`<article class="milestone-card streak-spotlight"><div class="streak-top"><small>SEMANA A SEMANA</small><span class="streak-flame" aria-hidden="true">🔥</span></div><div class="streak-number">${m.streak}<span>semanas<br>en movimiento</span></div><div class="streak-trail" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i class="${i<Math.min(12,m.streak)?'lit':''}"></i>`).join('')}</div><p>${m.activeThisWeek?'✓ Esta semana ya suma':'Tu próxima sesión mantiene la racha'}</p><details><summary>Cómo se calcula</summary><p>Una actividad por semana, de lunes a domingo. La semana actual no corta la racha mientras esté abierta. ${m.verified?'Calendario contrastado con Strava.':'Calculada con las actividades cargadas; pendiente de contrastar con Strava.'}</p></details></article>${race&&target?`<article class="milestone-card race-goal"><div class="goal-heading"><small>EN EL HORIZONTE</small><span>⚑</span></div><h2>${esc(race.name||'Tu próximo objetivo')}</h2><div class="goal-countdown"><strong>${days}</strong><span>${days?'días para dar el paso':'Es el día'}</span></div><div class="goal-disciplines"><span>🏃 Carrera</span><i>→</i><span>🚴 Bici</span><i>→</i><span>🏃 Carrera</span></div><div class="goal-footer"><time datetime="${esc(race.date)}">${esc(dateLabel)}</time><button data-product-goto="training">Ver mi plan ↗</button></div></article>`:''}`;
+  host.innerHTML=`<article class="milestone-card streak-spotlight"><div class="streak-top"><small>RACHA SEMANAL</small><span class="streak-flame" aria-hidden="true">🔥</span></div><div class="streak-number">${m.streak}<span>semanas<br>en movimiento</span></div><div class="streak-trail" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i class="${i<Math.min(12,m.streak)?'lit':''}"></i>`).join('')}</div><p>${m.activeThisWeek?'✓ Esta semana ya suma':'Tu próxima sesión mantiene la racha'}</p><details><summary>Cómo se calcula</summary><p>Una actividad por semana, de lunes a domingo. La semana actual no corta la racha mientras esté abierta. ${m.verified?'Calendario contrastado con Strava.':'Calculada con las actividades cargadas; pendiente de contrastar con Strava.'}</p></details></article>${race&&target?`<article class="milestone-card race-goal"><div class="goal-heading"><small>PRÓXIMA META</small><span>⚑</span></div><h2>${esc(race.name||'Tu próximo objetivo')}</h2><div class="goal-countdown"><strong>${days}</strong><span>${days?'días para competir':'Es el día'}</span></div><div class="goal-disciplines"><span>🏃 Carrera</span><i>→</i><span>🚴 Bici</span><i>→</i><span>🏃 Carrera</span></div><div class="goal-footer"><time datetime="${esc(race.date)}">${esc(dateLabel)}</time><button data-product-goto="training">Ver mi plan ↗</button></div></article>`:''}`;
   const globe=document.querySelector('.global-journey-card');
-  if(globe){host.before(globe);globe.classList.add('home-globe');globe.querySelector('h2').innerHTML='Tu esfuerzo.<br><span>Sin fronteras.</span>';globe.querySelector('.globe-header h3').textContent='Tu mundo en movimiento';renderGlobalJourney();requestAnimationFrame(()=>{enableWorldGlobe();safelyDrawWorldGlobe()});}
-  const intro=root.querySelector('.product-intro h1');if(intro)intro.textContent='Todo lo que estás construyendo.';
-  const copy=document.getElementById('product-today-copy');if(copy)copy.textContent='Tu sesión, bloque a bloque.';
+  if(globe){host.before(globe);globe.classList.add('home-globe');globe.querySelector('h2').innerHTML='Tu vuelta al mundo';globe.querySelector('.globe-header h3').textContent='Tu mundo en movimiento';renderGlobalJourney();requestAnimationFrame(()=>{enableWorldGlobe();safelyDrawWorldGlobe()});}
+  const intro=root.querySelector('.product-intro h1');if(intro)intro.textContent='Tu actividad de un vistazo';
+  const copy=document.getElementById('product-today-copy');if(copy)copy.textContent='Consulta los bloques y ajusta tu sesión.';
   reconcileWeeks();
  }
 
