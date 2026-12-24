@@ -294,14 +294,14 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   for(const [id,activities,begin,days] of blocks){
    const card=document.getElementById(id+'-metrics').closest('article');card.classList.add('period-highlight',id+'-highlight');
    const active=new Set(activities.map(a=>a.date.slice(0,10))),seconds=activities.reduce((n,a)=>n+(Number(a.moving_s)||Number(a.elapsed_s)||0),0),minutes=Math.round(seconds/60);
-   document.getElementById(id+'-title').textContent=id==='week'?'Cada día suma':begin.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
-   document.getElementById(id+'-caption').textContent=id==='week'?`Desde el ${begin.toLocaleDateString('es-ES',{day:'numeric',month:'short'})} · semana en curso`:'Tu último mes completo';
+   document.getElementById(id+'-title').textContent=id==='week'?'Esta semana':begin.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
+   document.getElementById(id+'-caption').textContent=id==='week'?`Desde el ${begin.toLocaleDateString('es-ES',{day:'numeric',month:'short'})} · semana en curso`:'Del 1 al '+days;
    const cells=Array.from({length:days},(_,i)=>{const d=new Date(begin);d.setDate(d.getDate()+i);const k=key(d),count=activities.filter(a=>a.date.slice(0,10)===k).length;return `<span class="period-day ${count?'done':''} ${k===today?'today':''}" title="${k}: ${count} sesiones"><small>${id==='week'?['L','M','X','J','V','S','D'][i]:i+1}</small>${id==='week'?`<b>${count?'✓':'·'}</b>`:''}</span>`}).join('');
-   const sports=[['Run','🏃','Carrera'],['Ride','🚴','Bici'],['Weight Training','🏋️','Fuerza']].map(([sport,icon,label])=>{const a=activities.filter(x=>x.sport===sport),value=sport==='Weight Training'?`${a.length} sesiones`:`${new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(a.reduce((n,x)=>n+(Number(x.distance_km)||0),0))} km`;return `<div><span>${icon} ${label}</span><strong>${value}</strong></div>`}).join('');
-   document.getElementById(id+'-metrics').innerHTML=`<div class="period-hero-number"><strong>${active.size}</strong><span>días en<br>movimiento <small>de ${days}</small></span><i aria-hidden="true">${id==='week'?'↗':'✦'}</i></div><div class="period-calendar ${id==='month'?'month-dots':''}" aria-label="Días con actividad">${cells}</div><div class="period-total"><span><b>${activities.length}</b> sesiones</span><span><b>${Math.floor(minutes/60)} h ${minutes%60} min</b> entrenados</span></div><div class="period-sport-strip">${sports}</div>`;
+   const sports=[['Run','🏃','Carrera'],['Ride','🚴','Bici'],['Weight Training','🏋️','Fuerza']].map(([sport,icon,label])=>{const a=activities.filter(x=>x.sport===sport),value=sport==='Weight Training'?`${a.length} sesiones`:`${new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(a.reduce((n,x)=>n+(Number(x.distance_km)||0),0))} km`;return `<div><span>${label}</span><strong>${value}</strong></div>`}).join('');
+   document.getElementById(id+'-metrics').innerHTML=`<div class="period-hero-number"><strong>${active.size}</strong><span>días en<br>movimiento <small>de ${days}</small></span><i class="active-ring" style="--progress:${active.size/days*100}%" aria-hidden="true"></i></div><div class="period-calendar ${id==='month'?'month-dots':''}" aria-label="Días con actividad">${cells}</div><div class="period-total"><span><b>${activities.length}</b> sesiones</span><span><b>${Math.floor(minutes/60)} h ${minutes%60} min</b> entrenados</span></div><div class="period-sport-strip">${sports}</div>`;
   }
-  const title=document.querySelector('#week .greeting h1');if(title)title.textContent='Tu ritmo de entrenamiento';
-  const copy=document.querySelector('#week .greeting p');if(copy)copy.textContent='Constancia, sesiones y evolución. Todo en un vistazo.';
+  const title=document.querySelector('#week .greeting h1');if(title)title.textContent='Tu semana';
+  const copy=document.querySelector('#week .greeting p');if(copy)copy.hidden=true;
  };
 })();
 
@@ -754,7 +754,7 @@ function formPanel(w,edit,cfg){
  #fm-top aside{border-radius:16px;background:#07121980;padding:13px 17px}
  #fm-top aside b{font-size:22px;display:block;margin:4px 0}
  #fm-top .timeline{position:relative;margin:20px 6px 6px;height:150px;background:repeating-linear-gradient(#abcde51a 0 1px,transparent 1px 37px)}
- #fm-top svg{position:absolute;width:100%;height:100%;inset:0;overflow:visible}
+ #fm-top .timeline>svg{position:absolute;width:100%;height:100%;inset:0;overflow:visible}
  #fm-top input[type=range]{width:100%;accent-color:var(--tone);margin:0;cursor:pointer}
  #fm-top .weeks{height:142px;display:flex;align-items:end;gap:5px;margin:17px 0 4px}
  #fm-top .weeks button{flex:1;padding:0;min-width:0;min-height:44px;height:100%;display:flex;align-items:end;border:0;background:#ffffff05;border-radius:8px}
@@ -771,7 +771,7 @@ function formPanel(w,edit,cfg){
  #fm-top .response{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:15px 0}
  #fm-top .response div{color:var(--ink);background:linear-gradient(145deg,color-mix(in srgb,var(--ink) 10%,transparent),#08161d);border-radius:14px;padding:clamp(7px,1vw,15px);font-size:clamp(10px,1vw,13px)}
  #fm-top .response strong{display:block;color:white;font-size:clamp(19px,2vw,30px);margin-top:5px}
- #fm-top .response svg{display:block;width:100%;height:26px;margin:10px 0}
+ #fm-top .response svg{position:static;overflow:hidden;display:block;width:100%;height:26px;margin:10px 0}
  #fm-top .big{color:#caff90}
  #fm-top [data-load]{background:#07172080;padding:16px;border-radius:18px}
  #fm-top .formula-line{display:grid;grid-template-columns:minmax(0,1fr) 68px 65px;align-items:center;gap:5px;margin:10px 0;font-size:13px;font-variant-numeric:tabular-nums}
@@ -823,6 +823,9 @@ function formPanel(w,edit,cfg){
   <div class="pair axis"><span>${dateLabel(days[0].date)}</span><span>${dateLabel(days.at(-1).date)}</span></div></div>
   <input type="range" min="0" max="${days.length-1}" aria-label="Elegir día" ${days.length===1?'disabled':''}>
   <aside aria-live="polite"></aside>
+  <details><summary>¿Qué significan los puntos?</summary>
+  <p>Son unidades de esfuerzo por día. Por ejemplo, 30 min de carrera a 6/10 suman 36 unidades de carga. El fondo incorpora ese esfuerzo poco a poco y la fatiga reacciona más rápido.</p>
+  <p>Un balance positivo indica que últimamente has entrenado por debajo de tu media de fondo. Si es negativo, has acumulado más carga de lo habitual. El balance no mide directamente cómo te sientes.</p></details>
   <details><summary>¿Cómo sale este porcentaje?</summary><div data-formula></div>
   <p>Fondo y fatiga son medias diarias de esfuerzo con más peso para los últimos días. El fondo cambia despacio (42 días) y la fatiga rápido (7 días). El balance es fondo menos fatiga, en unidades de esfuerzo al día.</p>
   <p>El fondo aporta al menos el 75 %. Lo comparamos con tu máximo hasta esa fecha, con un mínimo de referencia de 30 unidades al día. Para este cálculo la fuerza aporta un crédito reducido por día y los otros deportes fuera de carrera y bici cuentan la mitad.</p>
