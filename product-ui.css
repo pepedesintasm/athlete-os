@@ -638,3 +638,47 @@ input:focus,select:focus,textarea:focus{outline:2px solid #c5fa6877;outline-offs
 .routeGlyph{position:absolute;z-index:-1;right:-84px;top:-75px;width:210px;height:176px;border-radius:50%;transform:rotate(-30deg);background:repeating-radial-gradient(ellipse,transparent 0 10px,var(--t) 11px 12px);opacity:.19}
 @media(max-width:650px){.timeTrio{gap:6px;margin-top:20px}#predictions .forecast-hero{padding:18px 10px}.timeTrio>*{padding:13px 2px;border-radius:12px}.timeTrio strong{font-size:clamp(16px,5vw,25px)}#predictions .timeTrio small{font-size:10px;letter-spacing:0}.timeTrio b,.timeTrio span{font-size:11px}.raceTarget{font-size:12px;gap:6px;padding:10px 3px}}
 @media(max-width:365px){.timeTrio{grid-template-columns:1fr}.timeTrio>*{grid-template-columns:repeat(3,1fr);align-items:center}.timeTrio span{grid-column:1/-1}}
+
+/* Fichas y filtros de Actividades */
+#activities .activity-summary-cell:first-child{--session:#cfff90}
+#activities .activity-month{text-transform:none;display:block;padding-bottom:8px;border-bottom:1px solid #293d47}
+#activities .activity-month::first-letter{text-transform:uppercase}
+#activities .route-map-badge{top:12px;bottom:auto;font-size:11px;padding:7px 10px}
+#activities .chart-tabs button{font-size:13px}
+#activities .detail-chart .chart-summary span{font-variant-numeric:tabular-nums}
+#activities .activity-item-description{font-size:13px;line-height:1.45}
+#activities .activity-item .sport-badge{width:42px;height:42px;border-radius:14px}
+#activities .activity-item-main{gap:14px}
+#activities .feeling-controls select{min-width:min(100%,160px)}
+#activities .activity-item-title time{white-space:nowrap}
+#activities .activity-item-title strong{line-height:1.25}
+dialog.endurance-dialog .session-rating{margin:12px 0;gap:8px 14px}
+dialog.endurance-dialog .session-rating label{margin:0}
+dialog.endurance-dialog .session-rating select{padding-inline:8px}
+@media(min-width:1050px){
+ #activities .detail-grid:has(>:nth-child(8):last-child) .metric-tile{flex-basis:22%}
+ #activities .detail-grid:has(>:nth-child(6):last-child) .metric-tile{flex-basis:30%}
+}
+@media(max-width:760px){
+ #activities .activity-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 8px}
+ #activities .activity-controls .activity-search-wrap{grid-column:1/-1}
+ #activities .activity-controls .activity-filter-wrap{grid-column:1;min-width:0}
+ #activities .activity-controls .activity-count{grid-column:2;padding:0 0 14px;font-size:11px}
+ #activities .activity-controls .filter{padding-inline:8px}
+ #activities .detail-chart .chart-tabs:not([style*="display: none"]){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #activities .detail-chart .chart-tabs:empty{display:none!important}
+ #activities .detail-chart .chart-tabs button{white-space:normal;line-height:1.25;padding:8px 4px;min-height:44px}
+ #activities .detail-chart .chart-tabs button:last-child:nth-child(odd){grid-column:1/-1}
+ #activities .feeling-controls select{padding-inline:6px;min-width:0}
+}
+@media(max-width:460px){
+ dialog.endurance-dialog .session-rating{grid-template-columns:minmax(0,1fr)}
+ dialog.endurance-dialog .session-rating label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+ dialog.endurance-dialog .session-rating select{width:100%;margin:0;font-size:15px}
+}
+@media(max-width:375px){
+ #activities .activity-controls .activity-filter-wrap,#activities .activity-controls .activity-count{grid-column:1/-1}
+ #activities .activity-controls .activity-count{padding:0}
+ #activities .feeling-controls{grid-template-columns:1fr}
+ dialog.endurance-dialog .session-rating label{grid-template-columns:minmax(0,1fr)}
+}
