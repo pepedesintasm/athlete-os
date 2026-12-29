@@ -306,6 +306,7 @@ function renderEnduranceStudio(host,plans,activities,today){
  host.querySelector('[data-pending]')?.addEventListener('click',()=>{current=due[0];draw();reviewEnduranceDay(current,activities,today)});
  host.querySelector('[data-proposal]')?.addEventListener('click',()=>{const p=saturdayIntervals(current);const d=enduranceDialog('Tu sesión de 5 × 3 min',enduranceChart(p)+'<p>4:30 · 4:25 · 4:20 · 4:20 · 4:20 /km</p><p>43 min con calentamiento, 3 progresivos y 2 min suaves entre series. Propuesta tuya: comprueba recuperación antes de confirmarla. No se añade otra carrera; sustituye este día.</p>',async()=>{const overrides=JSON.parse(localStorage.getItem('athleteTrainingOverridesV1')||'{}');overrides[p.key]={...p,adjusted:true,reason:'Propuesta confirmada por ti.'};localStorage.setItem('athleteTrainingOverridesV1',JSON.stringify(overrides));});});
  };draw();
+ if(document.getElementById('overview')?.classList.contains('active'))window.renderProductToday?.(plans,activities,today,notes);
 }
 if(typeof module!=='undefined')Object.assign(module.exports,{enduranceChart,saturdayIntervals});
 

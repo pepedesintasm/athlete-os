@@ -5,6 +5,107 @@
   const dayKey = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   const number = value => new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(value || 0);
   const dateOf = activity => String(activity.date || '').slice(0,10);
+  // Only draw the geometry already present on the device. Do not fetch a stream from Home.
+  function todayTrace(points) {
+    if(!Array.isArray(points))return '';
+    const route=points.filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180);
+    if(route.length<2)return '';
+    const cos=Math.cos(route[0][0]*Math.PI/180);
+    let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+    for(const [lat,lon] of route){
+      left=Math.min(left,lon*cos);right=Math.max(right,lon*cos);
+      bottom=Math.min(bottom,lat);top=Math.max(top,lat);
+    }
+    const scale=Math.min(212/(right-left),152/(top-bottom));
+    if(!Number.isFinite(scale))return '';
+    const xy=([lat,lon])=>[120+(lon*cos-(left+right)/2)*scale,90+((top+bottom)/2-lat)*scale].map(n=>n.toFixed(1));
+    const stride=Math.ceil(route.length/600);
+    const line=route.filter((_,i)=>!(i%stride)||i===route.length-1).map(p=>xy(p).join(',')).join(' ');
+    const [x,y]=xy(route[0]),[u,v]=xy(route.at(-1));
+    return `<svg viewBox="0 0 240 180" class="today-trace" role="img" aria-label="Trazado GPS de tu actividad">
+      <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="${x}" cy="${y}" r="5" fill="#fff" stroke="#112226" stroke-width="2"/>
+      <circle cx="${u}" cy="${v}" r="5" fill="#10232a" stroke="currentColor" stroke-width="3"/></svg>`;
+  }
+  function todayBlocks(segments){
+    const steps=(segments||[]).filter(s=>s.minutes>0&&s.effort>0&&s.effort<=10&&Number.isFinite(Number(s.minutes)));
+    if(!steps.length)return '';
+    const total=steps.reduce((n,s)=>n+Number(s.minutes),0);
+    let x=0;
+    return `<svg class="today-blocks" role="img" aria-label="Intensidad prevista por bloques" viewBox="0 0 240 150">
+      <path d="M2 32H238M2 70H238M2 108H238" stroke="#ffffff28" stroke-dasharray="3 5"/>
+      ${steps.map(s=>{
+        const w=236*s.minutes/total,h=12+11*s.effort;
+        const rect=`<rect x="${x+2}" y="${134-h}" height="${h}" width="${Math.max(.5,w-Math.min(w*.15,3))}" rx="${Math.min(4,w*.2)}" fill="currentColor" opacity="${.32+s.effort*.067}"/>`;
+        x+=w;return rect;
+      }).join('')}</svg>`;
+  }
+  function todaySelection(plans,activities,key){
+    const plan=plans.find(p=>p.key===key);
+    const rows=activities.filter(a=>dateOf(a)===key).sort((a,b)=>(b.moving_s||0)-(a.moving_s||0));
+    return {plan,rows};
+  }
+  function renderToday(plans,activities,key,notes){
+    const card=document.querySelector('#product-home .product-today');
+    if(!card)return;
+    const {plan,rows}=todaySelection(plans,activities,key);
+    const lift=strengthStatus(key,notes,activities);
+    const render=index=>{
+      const a=rows[index];
+      const scheduled=plan&&!plan.unavailable&&(plan.sports.length||plan.segments?.length);
+      const lifting=!scheduled&&['done','planned'].includes(lift.state);
+      const first=!activities.length&&!lifting&&!scheduled;
+      const sport=a?.sport||(lifting?'Weight Training':scheduled?plan.sports[0]:'');
+      const mixed=!a&&scheduled&&plan.sports.includes('Ride')&&plan.sports.includes('Run');
+      const color=mixed?'#c3a2ff':({Ride:'#ffe96c',Run:'#ff849f','Weight Training':'#79cdff'})[sport]||'#c6fa88';
+      const glyph=sportIcons[sport]||(sport?sportIcons.Workout:'<svg viewBox="0 0 24 24"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/></svg>');
+      const status=a?'Registrada':lifting?lift.label:scheduled?'En el plan':first?'Primer paso':plan?'Descanso':'Sin plan';
+      const label=mixed?'Bici + carrera':sport?sportName(sport):'Hoy';
+      let title='',unit='',art='',metrics=[],hint='';
+      if(a){
+        const copy={...a};
+        restoreCachedStravaSamples(copy);
+        art=todayTrace(copy.route?.length?copy.route:decodeActivityPolyline(copy.summary_polyline));
+        const duration=sessionDuration(a),pace=sessionPace(a);
+        if(Number(a.distance_km)>0){
+          title=number(Number(a.distance_km));unit='km';
+          if(duration!=='—')metrics.push(['Tiempo',duration]);
+        }else title=duration==='—'?label:duration;
+        if(pace)metrics.push(['Ritmo',activityClock(pace)+' /km']);
+        if(sport==='Ride'&&a.avg_speed_mps>0)metrics.push(['Velocidad',number(a.avg_speed_mps*3.6)+' km/h']);
+        if(a.elevation_m>0)metrics.push(['Desnivel','+'+number(a.elevation_m)+' m']);
+        if(a.avg_hr>0)metrics.push(['FC media',number(a.avg_hr)+' ppm']);
+        if(a.calories>0)metrics.push(['Energía',number(a.calories)+' kcal']);
+        if(!metrics.length)hint=a.name||'Actividad de hoy';
+      }else if(lifting){
+        title=lift.muscle||'Fuerza';hint=lift.state==='done'?'Fuerza registrada hoy':'Sesión de fuerza prevista';
+      }else if(scheduled){
+        title=plan.title;art=todayBlocks(plan.segments);
+        if(plan.duration&&plan.duration!=='Ver bloques')metrics.push(['Duración',plan.duration]);
+        if(plan.segments?.length)metrics.push(['Bloques',plan.segments.length]);
+        if(!metrics.length)hint='Consulta los bloques de hoy';
+      }else{
+        title=first?'Tu primera sesión':plan?'Día de descanso':'Plan semanal';
+        hint=first?'Conecta Strava o añade una actividad.':plan?'Hoy no tienes cardio programado.':'Consulta tu semana en Entrenamiento.';
+      }
+      card.style.setProperty('--today-accent',color);
+      card.innerHTML=`<div class="today-art ${art?'':'today-symbol'}">${art||glyph}</div>
+        <div class="today-head"><span class="today-discipline">${glyph}${label==='Hoy'?'Hoy':'Hoy · '+esc(label)}</span>
+        <span class="today-status">${a?'✓ ':''}${esc(status)}</span></div>
+        <div class="today-content">
+        <h2 class="${a&&unit?'today-distance':''}">${esc(title)}${unit?' <small>'+unit+'</small>':''}</h2>
+        ${metrics.length?`<dl>${metrics.slice(0,3).map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:''}
+        ${hint?'<p>'+esc(hint)+'</p>':''}</div>
+        <div class="today-actions">
+        ${a?`<button type="button" class="today-primary" data-product-activity="${activities.indexOf(a)}">Ver actividad ↗</button>`:''}
+        <button type="button" class="${a?'today-link':'today-primary'}" data-today-plan data-product-goto="${first?'add':'training'}">${first?'Añadir actividad':a?'Plan de hoy':scheduled?'Ver sesión':'Ver mi plan'} →</button>
+        ${rows.length>1?`<button type="button" data-next-today aria-label="Siguiente actividad de hoy, ${index+1} de ${rows.length}">${index+1}/${rows.length} ›</button>`:''}</div>`;
+      const next=card.querySelector('[data-next-today]');
+      if(next)next.onclick=()=>{render((index+1)%rows.length);card.querySelector('[data-next-today]').focus({preventScroll:true})};
+    };
+    render(0);
+  }
+  window.renderProductToday=renderToday;
   function renderProductHome() {
     if (!el('product-home')) return;
     const now = new Date(), today = dayKey(now), monday = new Date(now);
@@ -28,19 +129,9 @@
       const rows=week.filter(a=>a.sport===sport),value=sport==='Weight Training'?rows.length:rows.reduce((sum,a)=>sum+(Number(a.distance_km)||0),0);
       return `<article class="product-sport-card" style="--sport:${sportColor(sport)}"><div class="product-sport-heading"><span class="product-sport-icon">${sportIcons[sport]||''}</span><span>${label}</span></div><strong>${number(value)}<small>${unit}</small></strong><span class="product-sport-foot">${sport==='Weight Training'?(rows.length?'Fuerza que construyes':'Aún sin sesión registrada'):`${rows.length} ${rows.length===1?'salida registrada':'salidas registradas'}`}</span></article>`;
     }).join('');
-    // Use the same rendered plan as the training page, so the home card cannot disagree with it.
-    try { renderTrainingDashboard(); } catch (_) { /* History and import remain usable when a plan is unavailable. */ }
-    const card=document.querySelector('.training-day-card.today');
-    const title=card?.querySelector('.training-day-session-title')?.textContent;
-    const duration=card?.querySelector('.training-day-duration')?.textContent;
-    const todayRows=week.filter(a=>dateOf(a)===today);
-    el('product-today-kicker').textContent = all.length ? (todayRows.length?'TU PLAN · YA HAS SUMADO HOY':'TU PLAN PARA HOY') : 'TU NUEVO PUNTO DE PARTIDA';
-    el('product-today-title').textContent = all.length ? title || 'Tu entrenamiento de hoy' : 'Empieza por lo que ya has hecho.';
-    el('product-today-copy').textContent = all.length ? (card?.classList.contains('rest')?'Recuperar también forma parte del plan. Guarda energía para tu próxima sesión.':'Tienes los ejercicios, los tiempos y cada bloque en tu plan. Ábrelo y céntrate en el siguiente paso.') : 'Conecta Strava o añade una actividad. Aquí verás tu semana, tu constancia y qué toca después.';
-    el('product-today-duration').textContent = all.length ? duration || 'Plan semanal' : 'Tu historial · Tus objetivos';
-    el('product-today-action').textContent = all.length ? 'Ver la sesión de hoy' : 'Añadir mi primera actividad';
-    el('product-today-action').dataset.productGoto = all.length ? 'training':'add';
-    el('product-today-icon').innerHTML = all.length ? card?.querySelector('.training-day-sport-icons')?.innerHTML || sportIcons.Run : sportIcons.Run;
+    // The training renderer publishes the final plan after adjustments and again on server refresh.
+    try { renderTrainingDashboard(); }
+    catch { renderToday([],DATA.activities,today,readActivityNotes()); }
     const recent=all.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,3);
     el('product-recent').innerHTML=recent.length?recent.map(a=>{
       const index=DATA.activities.indexOf(a),mins=Math.round((Number(a.moving_s)||Number(a.elapsed_s)||0)/60),detail=a.distance_km?`${number(a.distance_km)} km`:`${mins} min`;
@@ -63,7 +154,15 @@
   };
   document.addEventListener('click',event=>{
     const route=event.target.closest('[data-product-goto]');
-    if(route){navTo(route.dataset.productGoto);if(route.id==='product-today-action'&&route.dataset.productGoto==='training')requestAnimationFrame(()=>{const card=document.querySelector('.training-day-card.today');if(card){const details=card.querySelector('details');if(details)details.open=true;card.scrollIntoView({behavior:'smooth',block:'center'});}});return;}
+    if(route){
+      navTo(route.dataset.productGoto);
+      if(route.hasAttribute('data-today-plan')&&route.dataset.productGoto==='training'){
+        el('training-view-plan')?.click();
+        document.querySelector('.training-jump-today')?.click();
+        requestAnimationFrame(()=>document.querySelector('#training .endurance-focus')?.scrollIntoView({block:'start'}));
+      }
+      return;
+    }
     const recent=event.target.closest('[data-product-activity]');
     if(recent){navTo('activities');showActivity(Number(recent.dataset.productActivity));}
   });
@@ -205,7 +304,6 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const globe=document.querySelector('.global-journey-card');
   if(globe){host.before(globe);globe.classList.add('home-globe');globe.querySelector('h2').innerHTML='Tu vuelta al mundo';globe.querySelector('.globe-header h3').textContent='Tu mundo en movimiento';renderGlobalJourney();requestAnimationFrame(()=>{enableWorldGlobe();safelyDrawWorldGlobe()});}
   const intro=root.querySelector('.product-intro h1');if(intro)intro.textContent='Tu actividad de un vistazo';
-  const copy=document.getElementById('product-today-copy');if(copy)copy.textContent='Consulta los bloques y ajusta tu sesión.';
   reconcileWeeks();
  }
 
