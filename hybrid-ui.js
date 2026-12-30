@@ -12,8 +12,6 @@ function renderHybridHub(ctx){
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const hub=el('section',null,'hybrid-hub');parent.prepend(hub);
  const active=!!goals.hybrid?.enabled;
- const heading=el('div',null,'hybrid-heading');heading.append(el('span','MI PROYECTO · PASO A PASO','hybrid-kicker'),el('h2','Tu camino al duatlón'));
- const settings=el('button',active?'Ajustar objetivos':'Configurar mi preparación');settings.type='button';heading.append(settings);hub.append(heading);
  const dateLabel=value=>new Date(value+'T12:00:00').toLocaleDateString('es-ES',{day:'numeric',month:'short'});
  const raceDate=goals.date||'2027-02-07',days=Math.max(0,Math.ceil((new Date(raceDate+'T12:00:00')-new Date(today+'T12:00:00'))/86400000));
  const hero=el('div',null,'project-race-hero');hero.append(el('span','TU PRÓXIMA META','hybrid-kicker'),el('h3','Duatlón Sprint'));
@@ -64,7 +62,11 @@ function renderHybridHub(ctx){
   }window.reportProgram?.(data.weeks.filter(w=>w.week<=raceDate));}).catch(e=>{if(hub.isConnected)window.reportProgram?.(liveWeek);content.textContent='No hemos podido cargar el recorrido. Vuelve a abrir Mi proyecto con conexión.';});
  }
 
- settings.onclick=()=>{
+}
+function openProjectSettings(goals){
+  const vb=goals.hybrid?.valdebebas;
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Madrid'});
+  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const dialog=el('dialog',null,'hybrid-settings'),form=el('form');dialog.append(form);form.append(el('h2','Tu preparación, a tu medida'),el('p','Guardaremos estos objetivos en tu cuenta. Los días pasados y tus cambios manuales se mantienen.'));
   const field=(title,type,value)=>{const label=el('label',title),input=el('input');input.type=type;input.value=value||'';label.append(input);form.append(label);return input;};
   const start=field('Inicio del programa','date',goals.hybrid?.start||today),race=field('Duatlón Sprint','date',goals.date||'2027-02-07');
@@ -81,7 +83,6 @@ function renderHybridHub(ctx){
   const status=el('p');status.setAttribute('role','status');form.append(status);const buttons=el('div',null,'hybrid-chips'),save=el('button','Guardar y adaptar'),cancel=el('button','Cancelar');save.type='submit';cancel.type='button';cancel.onclick=()=>{dialog.close();dialog.remove();};buttons.append(save,cancel);form.append(buttons);
   form.onsubmit=async e=>{e.preventDefault();if(!start.value||!race.value||!indoor.value||race.value<start.value||(half.value&&half.value<=race.value)){status.textContent='Revisa las fechas: el duatlón debe ir después del inicio y la media después del duatlón.';return;}if([...dates(blocked),...dates(vacation)].some(x=>!/^\d{4}-\d{2}-\d{2}$/.test(x)||!Number.isFinite(Date.parse(x))||new Date(x).toISOString().slice(0,10)!==x)){status.textContent='Revisa las fechas. Usa AAAA-MM-DD.';return;}if(Boolean(easy.value)!==Boolean(reps.value)){status.textContent='Completa ambos ritmos o borra los dos.';return;}save.disabled=true;try{const merged={...goals,name:'Duatlón Sprint',date:race.value,hybrid:{...goals.hybrid,valdebebas:race.value==="2027-02-07"&&easy.value?{easy:easy.value,reps:reps.value}:null,calendar_enabled:true,unavailable:dates(blocked),holidays:dates(vacation),enabled:true,start:start.value,indoor_until:indoor.value,half_date:half.value||null,race_km:[4,20,4],half_target_sec_km:300,half_aspiration_sec_km:[280,290],strength_priority:true}};localStorage.setItem('athleteGoalsV1',JSON.stringify(merged));if(localStorage.getItem('athleteTrainingLongRideDayV1')===null)localStorage.setItem('athleteTrainingLongRideDayV1','6');await window.flushAthleteStateSync();await loadTrainingServerPlan();dialog.close();dialog.remove();}catch(e){status.textContent='No se ha podido confirmar el guardado. Reintenta con conexión.';save.disabled=false;}};
   document.body.append(dialog);dialog.showModal();dialog.addEventListener('cancel',()=>dialog.remove());
- };
 }
 if(typeof module!=='undefined')module.exports={trainingAdherence};
 

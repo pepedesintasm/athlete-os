@@ -301,7 +301,7 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const m=summaryStreak(),race=goal(),target=race&&/^\d{4}-\d{2}-\d{2}$/.test(race.date)?new Date(race.date+'T12:00:00'):null;
   const today=new Date();today.setHours(12,0,0,0);const days=target?Math.max(0,Math.round((target-today)/86400000)):0;
   const dateLabel=target?target.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}):'';
-  host.innerHTML=`<article class="milestone-card streak-spotlight"><div class="streak-top"><small>RACHA SEMANAL</small><span class="streak-flame" aria-hidden="true">🔥</span></div><div class="streak-number">${m.streak}<span>semanas<br>en movimiento</span></div><div class="streak-trail" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i class="${i<Math.min(12,m.streak)?'lit':''}"></i>`).join('')}</div><p>${m.activeThisWeek?'✓ Esta semana ya suma':'Tu próxima sesión mantiene la racha'}</p><details><summary>Cómo se calcula</summary><p>Una actividad por semana, de lunes a domingo. La semana actual no corta la racha mientras esté abierta. ${m.verified?'Calendario contrastado con Strava.':'Calculada con las actividades cargadas; pendiente de contrastar con Strava.'}</p></details></article>${race&&target?`<article class="milestone-card race-goal"><div class="goal-heading"><small>PRÓXIMA META</small><span>⚑</span></div><h2>${esc(race.name||'Tu próximo objetivo')}</h2><div class="goal-countdown"><strong>${days}</strong><span>${days?'días para competir':'Es el día'}</span></div><div class="goal-disciplines"><span>🏃 Carrera</span><i>→</i><span>🚴 Bici</span><i>→</i><span>🏃 Carrera</span></div><div class="goal-footer"><time datetime="${esc(race.date)}">${esc(dateLabel)}</time><button data-product-goto="training">Ver mi plan ↗</button></div></article>`:''}`;
+  host.innerHTML=`<article class="milestone-card streak-spotlight"><div class="streak-top"><small>RACHA SEMANAL</small><span class="streak-flame" aria-hidden="true">🔥</span></div><div class="streak-number">${m.streak}<span>semanas seguidas</span></div><div class="streak-trail" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i class="${i<Math.min(12,m.streak)?'lit':''}"></i>`).join('')}</div><p>${m.activeThisWeek?'✓ Esta semana ya suma':'Tu próxima sesión mantiene la racha'}</p></article>${race&&target?`<article class="milestone-card race-goal"><div class="goal-heading"><small>PRÓXIMA META</small><span>⚑</span></div><h2>${esc(race.name||'Tu próximo objetivo')}</h2><div class="goal-countdown"><strong>${days}</strong><span>${days?'días para competir':'Es el día'}</span></div><div class="goal-footer"><time datetime="${esc(race.date)}">${esc(dateLabel)}</time><button data-product-goto="training">Ver mi plan ↗</button></div></article>`:''}`;
   const globe=document.querySelector('.global-journey-card');
   if(globe){host.after(globe);globe.classList.add('home-globe');globe.querySelector('h2').innerHTML='Tu vuelta al mundo';globe.querySelector('.globe-header h3').textContent='Tu mundo en movimiento';renderGlobalJourney();requestAnimationFrame(()=>{enableWorldGlobe();safelyDrawWorldGlobe()});}
   const intro=root.querySelector('.product-intro h1');if(intro)intro.textContent='Tu día';
@@ -316,7 +316,7 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const m=model(),r=m.reference,h=m.historical10k,s=m.speedSession;
   const clock=v=>{const n=Math.round(v);return [Math.floor(n/3600)||null,Math.floor(n/60)%60,n%60].filter(x=>x!==null).map((x,i)=>i?String(x).padStart(2,'0'):x).join(':')};
   const page=document.getElementById('predictions'),host=page.querySelector('.prediction-section');
-  page.querySelector('.greeting p').textContent='Elige una distancia para ver tu estimación y las sesiones de referencia.';
+  page.querySelector('.greeting p').textContent='Tus tiempos estimados a partir de las sesiones registradas.';
   const date=x=>esc(dateLabel(x.a.date.slice(0,10)));
   const cfg10=goal()?.hybrid?.athlete||{},pace10=/^[2-9]:[0-5]\d$/.test(cfg10.ten)?Number(cfg10.ten[0])*60+Number(cfg10.ten.slice(2)):300;
   const gap=Math.round(m.estimate)-pace10*10;
@@ -372,6 +372,7 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
     raceBox.querySelectorAll('.forecast-legs span')[i].append(i===1?median.toFixed(1)+' km/h':clock(secs/4)+'/km')});
    raceBox.querySelector('.forecast-legs').before(strip)
   }
+  if(r) installPaceGuide(hero,m.estimate,pace10,clock);
   const tabs=host.querySelectorAll('.zNav button');
   tabs.forEach((b,i)=>b.onclick=()=>{host.dataset.view=i;tabs.forEach(x=>x.setAttribute('aria-pressed',x===b))});
   tabs[Number(host.dataset.view)||0].click();
@@ -538,7 +539,7 @@ function athleteSignals(rows,today,profile={}){
    target.querySelector('.raceTarget')?.remove();
    if(a&&z&&speed>0&&Number.isFinite(cfg.trans)){
     const row=document.createElement('div');row.className='raceTarget';
-    row.innerHTML='<small>Meta · '+fmt(4*(a+z)+72000/speed+cfg.trans)+'</small><span>'+fmt(a)+'/km</span><span>'+speed+' km/h</span><span>'+fmt(z)+'/km</span>';
+    row.innerHTML='<small>Objetivo · '+fmt(4*(a+z)+72000/speed+cfg.trans)+'</small><span>Carrera 1<b>'+fmt(a)+'/km</b></span><span>Bici<b>'+speed+' km/h</b></span><span>Carrera 2<b>'+fmt(z)+'/km</b></span>';
     target.querySelector('details').before(row)
    }
   }
@@ -979,9 +980,10 @@ function formPanel(w,edit,cfg){
   <div class="fm-sports">${blocks.map(b=>`<div style="--sport:${b.color}"><small>${b.label} · ${b.rows.length}</small><strong>${display(b.min)}</strong><i style="width:${100*b.min/Math.max(1,b.min,b.before)}%"></i><i style="width:${100*b.before/Math.max(1,b.min,b.before)}%"></i><span>Antes · ${display(b.before)}</span></div>`).join('')}</div>
   ${bands.length?`<div style="margin:22px 0"><small>Tiempo por esfuerzo percibido</small><div style="display:flex;gap:3px;border-radius:10px;overflow:hidden;height:10px;margin:12px 0">${bands.map(b=>`<i style="flex:${b.min};background:${b.color}"></i>`).join('')}</div><div class="fm-factors">${bands.map(b=>`<span><b style="color:${b.color}">●</b> ${b.label} · ${display(b.min)}</span>`).join('')}</div></div>`:''}
   <details><summary>Ver sesiones y esfuerzo</summary>${week.sort((a,b)=>b.d-a.d).map((r,i)=>`<button data-session="${i}">${date(r.d)} · ${esc(sportName(r.a.sport))} · ${Math.round(r.minutes)} min · ${r.rpe?r.rpe+'/10':'Valorar'} ↗</button>`).join('')}</details></section>
-  <button data-profile><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg><span><strong>Mi perfil deportivo</strong><span>${[['weight','kg'],['rest','ppm en reposo'],['vo','VO₂ máx.']].filter(([id])=>Number(cfg[id])>0).map(([id,label])=>Number(cfg[id]).toLocaleString('es-ES')+' '+label).join(' · ')||'Datos personales, umbrales y objetivos'}</span></span><em aria-hidden="true">↗</em></button>`;
+  <div class="fm-settings"><button data-profile><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg><span><strong>Mi perfil deportivo</strong><span>${[['weight','kg'],['rest','ppm en reposo'],['vo','VO₂ máx.']].filter(([id])=>Number(cfg[id])>0).map(([id,label])=>Number(cfg[id]).toLocaleString('es-ES')+' '+label).join(' · ')||'Datos personales y umbrales'}</span></span><em aria-hidden="true">↗</em></button><button data-objectives><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 22V3q4-3 8 0t8 0v11q-4 3-8 0t-8 0"/></svg><span><strong>Ajustar objetivos</strong><span>Competición, fechas y disponibilidad</span></span><em aria-hidden="true">↗</em></button></div>`;
   board.querySelector('[data-prev]').onclick=()=>draw(offset+7);board.querySelector('[data-next]').onclick=()=>draw(Math.max(0,offset-7));board.querySelector('[data-now]').onclick=()=>draw(0);
   board.querySelector('[data-profile]').onclick=edit;
+  board.querySelector('[data-objectives]').onclick=()=>openProjectSettings(JSON.parse(localStorage.getItem('athleteGoalsV1')||'{}')||{});
   board.querySelectorAll('[data-session]').forEach((b,i)=>b.onclick=()=>openEffortReview(week[i].a));
  }
  draw(0);
@@ -1475,3 +1477,171 @@ if(typeof document!=='undefined'&&document.getElementById('week-report'))(functi
  document.addEventListener('visibilitychange',rollover);
  setInterval(rollover,60000);
 })();
+
+function installPaceGuide(hero,seconds,target,clock){
+ const left=document.createElement('div'),guide=document.createElement('section');
+ left.className='pace-main';guide.className='pace-guide';
+ const trio=hero.querySelector('.timeTrio');
+ for(const n of [...hero.children])if(n!==trio&&n.tagName!=='svg')left.append(n);
+ hero.querySelector('svg')?.remove();
+ hero.prepend(left);trio.before(guide);
+ guide.innerHTML=`<small>Parciales a ritmo constante</small><div class="pace-point"><strong></strong><output aria-live="polite"></output></div><input type="range" min="1" max="10" value="5" aria-label="Kilómetro de paso"><div class="pace-scale"><span>1 km</span><span>10 km</span></div><p></p>`;
+ const range=guide.querySelector('input');
+ range.oninput=()=>{
+  const km=+range.value;
+  guide.querySelector('strong').textContent='Km '+km;
+  guide.querySelector('output').textContent=clock(seconds*km/10);
+  range.style.setProperty('--pos',(km-1)*100/9+'%');
+  guide.querySelector('p').textContent='Paso para tu meta · '+clock(target*km);
+ };
+ range.oninput();
+}
+
+function applyNightMap(map){
+ for(const l of map.getStyle().layers){
+  const water=/water|river|ocean/i.test(l.id),road=/highway|motorway|primary|trunk/i.test(l.id);
+  if(l.type==='background')map.setPaintProperty(l.id,'background-color','#05070a');
+  if(l.type==='fill')map.setPaintProperty(l.id,'fill-color',water?'#0c2232':/park|wood|grass/.test(l.id)?'#0b1917':/building/.test(l.id)?'#191d24':'#090c11');
+  if(l.type==='line')map.setPaintProperty(l.id,'line-color',water?'#163044':road?'#505867':'#262d36');
+  if(l.type==='symbol'&&l.layout?.['text-field']){
+   map.setPaintProperty(l.id,'text-color','#a0acbc');
+   map.setPaintProperty(l.id,'text-halo-color','#080b10');
+  }
+ }
+}
+
+// Timed tracks contain latitude, longitude, elapsed seconds and cumulative metres.
+function validTrack(track){
+ return Array.isArray(track)&&track.length>2&&track.every((p,i)=>Array.isArray(p)&&p.length===4&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180&&(!i||p[2]>track[i-1][2]&&p[3]>=track[i-1][3]));
+}
+function trackPoint(track,m){
+ if(m<track[0][3]||m>track.at(-1)[3])return null;
+ let lo=0,hi=track.length-1;
+ while(lo+1<hi){const j=(lo+hi)>>1;if(track[j][3]<m)lo=j;else hi=j}
+ const a=track[lo],b=track[hi],width=b[3]-a[3];
+ if(width>90||b[2]-a[2]>45&&width>15)return null;
+ const f=width?(m-a[3])/width:0;
+ return a.map((v,i)=>v+(b[i]-v)*f);
+}
+function segmentSlice(track,start,length){
+ const count=Math.ceil(length/20),points=[];
+ for(let i=0;i<=count;i++){
+  const p=trackPoint(track,start+i*length/count);
+  if(!p)return null;
+  points.push(p);
+ }
+ const seconds=points.at(-1)[2]-points[0][2];
+ return seconds>0?{points,start,length,seconds}:null;
+}
+function compareSegment(ref,track){
+ const origin=ref.points[0],scale=Math.cos(origin[0]*Math.PI/180);
+ const metres=(a,b)=>111195*Math.hypot(a[0]-b[0],scale*(a[1]-b[1]));
+ let best=null,score=Infinity;
+ // Search in the recorded direction. Endpoints alone can match different streets.
+ for(let start=track[0][3];start<=track.at(-1)[3]-ref.length;start+=5){
+  const p=trackPoint(track,start);
+  if(!p||metres(origin,p)>18)continue;
+  const candidate=segmentSlice(track,start,ref.length);
+  if(!candidate)continue;
+  const gaps=candidate.points.map((q,i)=>metres(ref.points[i],q));
+  const avg=gaps.reduce((a,b)=>a+b,0)/gaps.length;
+  if(gaps.at(-1)>18||Math.max(...gaps)>32||avg>13)continue;
+  if(avg<score){score=avg;best=candidate}
+ }
+ return best;
+}
+function showSegmentOnMap(points,fit=false){
+ const map=activityRouteMaps.get(document.getElementById('activity-route-canvas'));
+ if(!map?.getSource('activity-route'))return;
+ const geo={type:'FeatureCollection',features:points?[routeGeoJSON(points).features[0]]:[]};
+ if(map.getSource('personal-section'))map.getSource('personal-section').setData(geo);
+ else if(points){
+  map.addSource('personal-section',{type:'geojson',data:geo});
+  map.addLayer({id:'personal-section',type:'line',source:'personal-section',paint:{'line-color':'#bdff68','line-width':7},layout:{'line-cap':'round','line-join':'round'}});
+ }
+ if(fit&&points)fitActivityRoute(map,points);
+}
+function prepareSegments(a){
+ const host=document.getElementById('segment-board');
+ if(host.session===a&&!host.hidden)return;
+ host.session=a;host.replaceChildren();host.hidden=true;
+ showSegmentOnMap(null);
+ if(!['Ride','Run'].includes(a.sport)||!a.strava_id||!a.route?.length||!(a.distance_km>=.5))return;
+ host.hidden=false;
+ host.innerHTML=`<header><div><small>SEGMENTOS PERSONALES</small><h2>Compara un tramo</h2></div><button type="button">Elegir tramo →</button></header><section aria-live="polite"></section>`;
+ const trigger=host.querySelector('button'),area=host.querySelector('section');
+ const tracks=new Map();
+ async function getTrack(row){
+  const id=String(row.strava_id);
+  if(tracks.has(id))return tracks.get(id);
+  const response=await fetch('/api/strava/activity/'+encodeURIComponent(id)+'/streams?review=segment');
+  if(!response.ok)throw Error(response.status===429?'Strava ha limitado las consultas. Inténtalo más tarde.':'No se pudo leer el recorrido. Revisa tu conexión con Strava.');
+  const {track}=await response.json();
+  if(!validTrack(track))throw Error('Esta actividad no tiene posiciones GPS sincronizadas con el tiempo y la distancia.');
+  if(tracks.size>=6)tracks.delete(tracks.keys().next().value);tracks.set(id,track);return track;
+ }
+ const kms=m=>(m/1000).toLocaleString('es-ES',{maximumFractionDigits:2})+' km';
+ const pace=s=>a.sport==='Ride'?(3.6*s.length/s.seconds).toFixed(1).replace('.',',')+' km/h':activityClock(s.seconds*1000/s.length/60)+' /km';
+ const duration=s=>activityClock(s.seconds/60);
+ trigger.onclick=async()=>{
+  trigger.disabled=true;area.textContent='Leyendo los tiempos del GPS…';
+  let track;
+  try{track=await getTrack(a)}catch(e){area.textContent=e.message;trigger.disabled=false;return}
+  if(!area.isConnected)return;
+  const first=Math.ceil(track[0][3]/50)*50,last=track.at(-1)[3];
+  const sizes=[500,1000,2000,5000,10000].filter(n=>n<=last-first);
+  if(!sizes.length){area.textContent='Se necesitan al menos 500 m con GPS.';return}
+  trigger.hidden=true;
+  const ids=new Set([String(a.strava_id)]);
+  const known=readStravaActivitySummaries();
+  let links={};try{links=JSON.parse(localStorage.getItem('athleteStravaActivityMatchesV1')||'{}')||{}}catch{}
+  const options=DATA.activities.map(b=>{
+   const k=activityNoteKey(b),record=known[k];
+   return {...b,strava_id:b.strava_id||links[k]||record?.strava_id||record?.rideMarks?.id,has_gps:b.has_gps??record?.has_gps};
+  }).filter(b=>{
+   if(b.sport!==a.sport||b.date===a.date||!b.strava_id||ids.has(String(b.strava_id))||b.has_gps===false||b.distance_km<.5)return false;
+   ids.add(String(b.strava_id));return true;
+  });
+  area.innerHTML=`<div class="sg-pick"><label>Longitud<select>${sizes.map(m=>`<option value="${m}">${kms(m)}</option>`).join('')}</select></label><label><output></output><input type="range" step="50" min="${first}" value="${first}" aria-label="Inicio del tramo"></label></div><div class="sg-current"></div><div class="sg-select"><label>Otra actividad de Strava<select>${options.map((b,i)=>`<option value="${i}">${esc(dateLabel(b.date))} · ${kms(b.distance_km*1000)} · ${esc(b.name||b.description||activityDisplayName(b)).slice(0,60)}</option>`).join('')}</select></label><button type="button">Comparar</button></div><div class="sg-results"></div><p>Tiempo transcurrido, incluidas las paradas. Coincidencias GPS aproximadas en el mismo sentido.</p>`;
+  const [length,other]=area.querySelectorAll('select'),slider=area.querySelector('input'),compare=area.querySelector('button'),results=area.querySelector('.sg-results');
+  length.value=String(sizes.includes(1000)?1000:500);
+  let ref,version=0;
+  function refresh(){
+   version++;results.replaceChildren();
+   slider.max=first+Math.floor((last-first-Number(length.value))/50)*50;
+   const start=Number(slider.value),len=+length.value;
+   area.querySelector('output').textContent=kms(start)+' → '+kms(start+len);
+   ref=segmentSlice(track,start,len);
+   showSegmentOnMap(ref?.points);
+   const current=area.querySelector('.sg-current');
+   current.innerHTML=ref?`<span>Tu paso</span><strong>${duration(ref)}</strong><span>${pace(ref)}</span><button type="button">Ver en mapa ↑</button>`:'Faltan puntos GPS. Prueba otro tramo.';
+   if(ref)current.querySelector('button').onclick=()=>{showSegmentOnMap(ref.points,true);document.getElementById('activity-route-card').scrollIntoView({block:'center'})};
+   compare.disabled=other.disabled||!ref||!options.length;
+   if(!options.length)results.textContent='No hay otra actividad vinculada de este deporte.';
+  }
+  slider.oninput=length.onchange=refresh;refresh();
+  const matches=new Map();
+  compare.onclick=async()=>{
+   const row=options[+other.value],token=version;
+   compare.disabled=true;other.disabled=true;
+   results.querySelector('p')?.remove();const note=document.createElement('p');results.prepend(note);note.textContent='Buscando el mismo recorrido…';
+   try{
+    const candidate=await getTrack(row);
+    if(token!==version||!area.isConnected)return;
+    const match=compareSegment(ref,candidate);
+    if(!match){note.textContent='No hay una coincidencia fiable en esta actividad.';return}
+    matches.set(row,match);
+    results.replaceChildren();
+    for(const [b,s] of [...matches].sort((a,b)=>a[1].seconds-b[1].seconds)){
+     const diff=Math.round(ref.seconds)-Math.round(s.seconds);
+     const line=document.createElement('div');line.className='sg-current';
+     line.innerHTML=`<span>${esc(dateLabel(b.date))}</span><strong>${duration(s)}</strong><span>${pace(s)}</span><b>${diff===0?'Mismo tiempo':Math.abs(diff)+' s '+(diff>0?'más rápido':'más lento')+' ese día'}</b>`;
+     results.append(line);
+    }
+   }catch(e){note.textContent=e.message}
+   finally{other.disabled=false;compare.disabled=!ref}
+  };
+  const clear=()=>matches.clear();
+  slider.addEventListener('input',clear);length.addEventListener('change',clear);
+ };
+}

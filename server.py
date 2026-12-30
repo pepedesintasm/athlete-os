@@ -706,6 +706,20 @@ class Handler(BaseHTTPRequestHandler):
                     meters=streams.get("distance",{}).get("data",[])
                     self.send_json(200,{"samples":list(zip(times,meters)) if len(times)==len(meters) else []})
                     return
+                if parse_qs(url.query).get("review")==["segment"]:
+                    query=urlencode({"keys":"latlng,time,distance","key_by_type":"true"})
+                    streams=request_json(f"https://www.strava.com/api/v3/activities/{activity_id}/streams?{query}",headers={"Authorization":f"Bearer {access}"})
+                    if not isinstance(streams,dict):
+                        raise ValueError("Formato de recorrido desconocido.")
+                    gps,times,meters=[streams.get(k,{}).get("data",[]) for k in ("latlng","time","distance")]
+                    # Preserve the sample index before either display stream is simplified.
+                    track=[]
+                    if len(gps)==len(times)==len(meters):
+                        track=[[p[0],p[1],t,m] for p,t,m in zip(gps,times,meters)
+                               if isinstance(p,list) and len(p)==2 and all(isinstance(v,(float,int)) for v in (*p,t,m))
+                               and -90<=p[0]<=90 and -180<=p[1]<=180]
+                    self.send_json(200,{"track":track})
+                    return
                 query = urlencode({"keys": "time,heartrate,cadence,distance,altitude,velocity_smooth,watts,latlng", "key_by_type": "true"})
                 details = request_json(f"https://www.strava.com/api/v3/activities/{activity_id}", headers={"Authorization": f"Bearer {access}"})
                 try:
