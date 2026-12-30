@@ -25,6 +25,8 @@ function renderHybridHub(ctx){
  const nextPlan=plans.find(p=>p.key>=today&&!p.completion&&(p.sports||[]).length&&(!adherence.find(d=>d.key===p.key)?.actual||adherence.find(d=>d.key===p.key)?.missing.length));
  const action=el('section',null,'project-next-step');action.append(el('span','TU SIGUIENTE PASO','hybrid-kicker'),el('h3',nextPlan?nextPlan.title:'Recupera y prepara la siguiente sesión'),el('p',nextPlan?nextPlan.day+' · '+(nextPlan.duration||'Abre la sesión para ver los bloques'):'El plan se revisa con las actividades que vayas registrando.'));
  const go=el('button','Ver mi plan →');go.type='button';go.onclick=()=>{navTo('training');document.getElementById('training-view-plan')?.click()};if(nextPlan){action.classList.add(enduranceDiscipline(nextPlan));const preview=el('div',null,'next-workout-preview');preview.innerHTML=enduranceChart(nextPlan);action.append(preview);}action.append(go);hub.append(action);
+ const liveWeek=[{week:plans[0]?.key,plans:Object.fromEntries(plans.map(p=>[p.key,p]))}];
+ window.reportProgram?.(liveWeek,active);
  if(active){
   const path=el('section',null,'project-journey');path.append(el('div','TU RECORRIDO','hybrid-kicker'),el('h3','Camino a la salida'));
   const phases=el('div',null,'project-phase-track');for(const [code,label]of [['base','Base'],['specific','Transiciones'],['taper','Afinar'],['race','Duatlón']])phases.append(el('span',label,server?.program_phase===code?'active':''));path.append(phases);
@@ -59,7 +61,7 @@ function renderHybridHub(ctx){
     if(p.manual)day.append(el('small','Ajustado por ti · se conserva'));
     const edit=el('button',ev.status==='future'?'Editar este día':'Ajustar en Entrenamiento');edit.type='button';edit.onclick=()=>{if(ev.status==='future'){openWorkoutEditor(p,Object.values(week.plans));}else{navTo('training');document.getElementById('training-view-plan')?.click()}};const bike=el('button','＋ Bici guiada');bike.type='button';bike.onclick=()=>openGuidedBike(p,Object.values(week.plans));const actions=el('div',null,'project-session-actions');actions.append(edit);day.append(actions);day.append(el('p',p.purpose));for(const g of p.groups||[]){day.append(el('h4',g.title));const ul=el('ul');for(const [name,dose]of g.items||[])ul.append(el('li',name+' — '+dose));day.append(ul);}daysGrid.append(day);}d.append(daysGrid);
    content.append(d);
-  }}).catch(e=>{content.textContent='No hemos podido cargar el recorrido. Vuelve a abrir Mi proyecto con conexión.';});
+  }window.reportProgram?.(data.weeks.filter(w=>w.week<=raceDate));}).catch(e=>{if(hub.isConnected)window.reportProgram?.(liveWeek);content.textContent='No hemos podido cargar el recorrido. Vuelve a abrir Mi proyecto con conexión.';});
  }
 
  settings.onclick=()=>{

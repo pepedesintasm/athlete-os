@@ -388,6 +388,7 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
  const original=window.renderPeriodCards;
  window.renderPeriodCards=function(){
   original();
+  window.refreshReport?.();
   const now=new Date(),key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,start=new Date(now);start.setHours(0,0,0,0);start.setDate(start.getDate()-(start.getDay()+6)%7);
   const change=document.getElementById('month-switch'),previous=change.dataset.previous==='1';
   change.textContent=previous?'Mes actual →':'← Mes anterior';
@@ -1375,4 +1376,102 @@ if(typeof document!=='undefined') (function navigation(){
   if(link)button.querySelector('span').replaceWith(link.querySelector('.ico').cloneNode(true));
  }
  if(!/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector('.quick-open kbd').textContent='Ctrl K';
+})();
+
+function reportDate(day,offset){
+ const date=new Date(day+'T12:00:00Z');
+ date.setUTCDate(date.getUTCDate()+offset);
+ return date.toISOString().slice(0,10);
+}
+function reportMonday(day){
+ return reportDate(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7));
+}
+function weeklyReportData(start,today,activities,notes,weeks){
+ const end=reportDate(start,6),cut=end<today?end:today;
+ const day=a=>String(a.date||'').slice(0,10);
+ const seen=new Set(),from=reportDate(start,-7);
+ const unique=activities.filter(a=>{
+  if(day(a)<from||day(a)>cut)return false;
+  const id=String(a.strava_id||a.id||activityNoteKey(a));
+  if(seen.has(id))return false;
+  seen.add(id);return true;
+ });
+ const rows=unique.filter(a=>day(a)>=start),previous=unique.filter(a=>day(a)<=reportDate(cut,-7));
+ const seconds=items=>items.reduce((n,a)=>n+(Number(a.moving_s)||Number(a.moving_min)*60||Number(a.elapsed_s)||0),0);
+ const bySport=[...new Set(rows.map(a=>a.sport||'Workout'))].map(sport=>{
+  const list=rows.filter(a=>(a.sport||'Workout')===sport);
+  return {sport,count:list.length,seconds:seconds(list),km:list.reduce((n,a)=>n+(Number(a.distance_km)||0),0)};
+ }).sort((a,b)=>b.seconds-a.seconds);
+ const ratings=effectiveFitnessNotes(rows,notes);
+ const effort=a=>Number(ratings[activityNoteKey(a)]?.effort);
+ const missing=rows.filter(a=>!(effort(a)>=1&&effort(a)<=10));
+ const hard=rows.filter(a=>effort(a)>=8&&effort(a)<=10).length;
+ const plansFor=date=>Object.values(weeks.find(w=>w.week===date)?.plans||{}).filter(p=>p.key>=date&&p.key<=reportDate(date,6)&&!p.unavailable).map(enduranceOnlyPlan).filter(p=>p.sports.length).sort((a,b)=>a.key.localeCompare(b.key));
+ const plans=plansFor(start),states=trainingAdherence(plans,rows,cut);
+ const days=Array.from({length:7},(_,i)=>{
+  const key=reportDate(start,i),plan=states.find(p=>p.key===key),actual=rows.filter(a=>day(a)===key);
+  const review=notes['plan:'+key]||{};
+  let status='Libre';
+  if(plan){
+   status=key>cut?'Previsto':review.outcome==='skipped'?'No realizada':review.outcome==='partial'?'Modificada':review.outcome==='followed'?'Confirmada':!plan.missing.length?'Registrado':plan.matched.length?'Parcial':key===today?'Pendiente':'Sin registro';
+  }else if(actual.length)status='Actividad';
+  else if(!weeks.some(w=>w.week===start))status='—';
+  return {key,plan,status,count:actual.length,seconds:seconds(actual),signal:key<=cut?review.training_signal:null};
+ });
+ const due=days.filter(d=>d.plan&&d.key<=cut);
+ const covered=due.filter(d=>['Registrado','Confirmada'].includes(d.status)).length;
+ const nextStart=reportDate(start,7),next=plansFor(nextStart);
+ const upcoming=next.filter(p=>p.key>=today);
+ const priority=upcoming.find(p=>p.duration==='Competición')||upcoming.find(p=>p.sports.length>1)||upcoming.find(p=>p.segments?.some(s=>s.effort>=7))||upcoming[0];
+ return {start,end,cut,days,bySport,hard,missing,covered,due:due.length,next,nextStart,priority,active:days.filter(d=>d.count).length,count:rows.length,seconds:seconds(rows),prior:seconds(previous),hasPlan:weeks.some(w=>w.week===start)};
+}
+if(typeof document!=='undefined'&&document.getElementById('week-report'))(function(){
+ const host=document.getElementById('week-report'),body=host.querySelector('section');
+ let weeks=[],selected='',last='',pending=false;
+ const madrid=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid'}).format(new Date());
+ const date=k=>new Date(k+'T12:00:00Z').toLocaleDateString('es-ES',{day:'numeric',month:'short',timeZone:'Europe/Madrid'});
+ const time=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'};
+ function draw(){
+  const today=madrid(),mon=reportMonday(today),sunday=today===reportDate(mon,6);
+  if(last!==today){
+   selected=sunday?mon:reportDate(mon,-7);
+   if(sunday)host.open=true;
+   last=today;
+  }
+  const r=weeklyReportData(selected,today,DATA.activities,readActivityNotes(),weeks);
+  host.querySelector('summary span').textContent=(selected===mon?(sunday?'Domingo · ':'En curso · '):'')+date(selected)+' – '+date(r.cut);
+  host.querySelector('summary b').textContent=r.count?time(r.seconds)+' · '+r.active+(r.active===1?' día activo':' días activos'):'Sin actividades registradas';
+  const delta=Math.round((r.seconds-r.prior)/60);
+  const label={Run:'Carrera',Ride:'Bici','Weight Training':'Fuerza',Workout:'Entrenamiento'};
+  const alert=r.days.filter(d=>['pain','fatigue'].includes(d.signal)).at(-1);
+  const p=r.priority;
+  const first=DATA.activities.reduce((k,a)=>a.date&&a.date.slice(0,10)<k?a.date.slice(0,10):k,reportDate(mon,-7));
+  body.innerHTML=`<div class="wr-tools"><button data-shift="-7" aria-label="Semana anterior" ${selected<=first?'disabled':''}>←</button><strong>${date(selected)} – ${date(r.end)} · ${r.end.slice(0,4)}</strong><button data-shift="7" aria-label="Semana siguiente" ${selected===mon?'disabled':''}>→</button><button data-shift="0">Esta semana</button></div>
+  <div class="wr-grid"><div><small>TIEMPO EN MOVIMIENTO</small><h3>${time(r.seconds)}</h3>
+  <p>${r.prior&&r.count?(delta?time(Math.abs(delta)*60)+(delta>0?' más':' menos'):'Mismo tiempo')+' que los mismos días de la semana anterior':'Sin registros suficientes para comparar'}</p>
+  ${r.bySport.map(s=>`<div class="wr-sport" style="--ink:${sportColor(s.sport)}"><strong>${esc(label[s.sport]||s.sport)} · ${s.count}</strong><span>${s.km?s.km.toLocaleString('es-ES',{maximumFractionDigits:1})+' km · ':''}${time(s.seconds)}</span><i style="width:${100*s.seconds/(r.seconds||1)}%"></i></div>`).join('')}</div>
+  <div><small>PLAN DE CARRERA Y BICI</small><h3>${r.due?r.covered+' de '+r.due+' días cubiertos':r.hasPlan?'Sin cardio previsto hasta hoy':pending?'Consultando plan…':'Sin plan disponible'}</h3>
+  <div class="wr-strip">${r.days.map((d,i)=>`<button ${d.count?'data-open-day="'+d.key+'"':'disabled'} title="${esc(d.plan?.title||d.status)}" aria-label="${date(d.key)} · ${d.status} · ${d.count} sesiones" class="${d.count?'has':''}"><span>${'LMXJVSD'[i]}</span><b>${+d.key.slice(-2)}</b><span>${d.count?time(d.seconds):'—'}</span></button>`).join('')}</div>
+  <p>${r.due?'Cuenta si registraste los deportes previstos ese día o confirmaste la sesión.':''}</p>
+  ${r.days.filter(d=>d.plan&&d.key<=r.cut&&!['Registrado','Confirmada'].includes(d.status)).map(d=>`<p>${date(d.key)} · ${esc(d.plan.title)} · <strong>${d.status}</strong></p>`).join('')}
+  </div></div>
+  <div class="wr-grid"><div><small>ESFUERZO Y SENSACIONES</small><h3>${r.count-r.missing.length} de ${r.count} valoradas</h3>
+  ${r.count>r.missing.length?`<p>${r.hard} con esfuerzo de 8/10 o más.</p>`:''}
+  ${alert?`<p>${date(alert.key)} · Anotaste ${alert.signal==='pain'?'molestias':'fatiga'}. Revisa cómo te encuentras antes del siguiente bloque intenso.</p>`:''}
+  ${r.missing.length?`<p>Falta valorar</p>${[...new Set(r.missing.map(a=>a.date.slice(0,10)))].sort().map(k=>`<button data-open-day="${k}">${date(k)} ↗</button>`).join('')}`:''}</div>
+  <div><small>SEMANA DEL ${date(r.nextStart).toUpperCase()}</small><h3>${p?esc(p.title):r.next.length?'Plan de esa semana':'Consulta tu proyecto'}</h3>
+  ${p?`<p>${date(p.key)} · ${esc(p.duration||'Sesión clave')}</p>`:''}
+  ${r.next.length?`<p>${r.next.filter(d=>d.sports.includes('Run')).length} días de carrera · ${r.next.filter(d=>d.sports.includes('Ride')).length} de bici</p>`:''}
+  <button data-product-goto="${r.nextStart===mon?'training':'project'}">${r.nextStart===mon?'Ver entrenamiento':'Ver mi proyecto'} →</button></div></div>`;
+ }
+ host.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-shift]');if(!btn)return;
+  selected=+btn.dataset.shift?reportDate(selected,+btn.dataset.shift):reportMonday(madrid());
+  draw();body.querySelector(`[data-shift="${btn.dataset.shift}"]`)?.focus({preventScroll:true});
+ });
+ window.refreshReport=draw;
+ window.reportProgram=(data,busy=false)=>{weeks=data;pending=busy;draw()};
+ const rollover=()=>{if(!document.hidden&&host.closest('.page.active')&&last!==madrid()){draw();renderTrainingDashboard()}};
+ document.addEventListener('visibilitychange',rollover);
+ setInterval(rollover,60000);
 })();

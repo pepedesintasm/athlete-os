@@ -903,3 +903,37 @@ body .content{max-width:1480px;margin-inline:auto}
  #training .training-week-head{row-gap:12px}
  .session-compare span{font-size:11px;text-align:center}
 }
+
+#week-report{margin:0 0 20px;padding:clamp(15px,2vw,26px);border:1px solid #39565a;border-radius:24px;background:radial-gradient(ellipse at top right,#73c49222,transparent 65%),linear-gradient(120deg,#172e38,#101c26);color:#eff9fc}
+#week-report summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none}
+#week-report summary::-webkit-details-marker{display:none}
+#week-report summary:after{content:'＋';color:#142021;background:#cafa8d;font-size:21px;display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:50%}
+#week-report[open] summary:after{content:'−'}
+#week-report summary b{margin-left:auto;font-size:14px;color:#ceefdf;text-align:right}
+#week-report small,#week-report summary span{color:#8ce4ea;text-transform:uppercase;letter-spacing:.13em;font-weight:700;font-size:11px}
+#week-report h2,#week-report h3{margin:6px 0 0;font-size:clamp(21px,2vw,26px);line-height:1.15;letter-spacing:-.04em}
+#week-report h3{color:#d1fa9e;margin:10px 0}
+#week-report p{margin:7px 0;color:#b5cbd1;font-size:14px;line-height:1.45}
+#week-report button{color:#d7f0f3;background:#98d7e910;border:1px solid #92dfe32b;min-height:42px;padding:8px 11px;border-radius:12px;margin:3px 4px 0 0;font-size:13px;font-weight:600;cursor:pointer}
+#week-report button:disabled{opacity:.52;cursor:default}
+#week-report button:enabled:hover{border-color:#cafa8d;background:#cafa8d21}
+.wr-tools{display:flex;gap:6px;align-items:center;margin-top:18px;flex-wrap:wrap;font-size:14px}
+.wr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.wr-grid>div{background:#07141dbd;padding:clamp(13px,1.8vw,22px);border-radius:18px}
+.wr-sport{display:grid;grid-template-columns:1fr auto;font-size:13px;gap:6px;margin-top:14px;background:linear-gradient(to top,#ffffff12 5px,transparent 5px);border-radius:3px}
+.wr-sport i{height:5px;background:var(--ink);border-radius:3px;flex:none;margin-right:auto}
+.wr-sport span{margin-left:auto}
+.wr-sport i{grid-column:1/-1}
+.wr-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:16px 0}
+#week-report .wr-strip button{display:grid;gap:5px;min-width:0;margin:0;padding:9px 0;font-size:11px;text-align:center;border:0}
+#week-report .wr-strip button.has{background:#16424c;color:#98f0fa}
+.wr-strip b{font-size:17px}
+@media(max-width:980px){.wr-grid{grid-template-columns:1fr}}
+@media(max-width:620px){
+#week-report summary{display:grid;grid-template-columns:1fr auto;gap:6px}
+#week-report summary b{margin:0;text-align:left;font-size:13px}
+#week-report summary:after{grid-column:2;grid-row:1/3}
+#week-report .wr-strip button{font-size:10px}
+.wr-tools{justify-content:center}
+.wr-sport{grid-template-columns:auto auto}
+}
