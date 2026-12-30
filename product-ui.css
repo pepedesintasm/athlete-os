@@ -891,3 +891,15 @@ body .content{max-width:1480px;margin-inline:auto}
 #recent-unrated{border:1px solid #6be2d542;background:#6be2d510;border-radius:14px;color:#9beede;min-height:44px;padding:10px 15px;font-size:13px;font-weight:600}
 #recent-unrated[aria-pressed=true]{background:#86e1d7;color:#102334}
 #recent-unrated[hidden],#activities:has(#activity-detail-view:not([style*="none"])) #recent-unrated{display:none}
+.session-compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0 20px}
+.session-compare span{display:grid;gap:4px;padding:12px clamp(7px,1vw,18px);border-radius:14px;background:#07141e70;color:#bacbd3;font-size:12px}
+.session-compare b{color:#f5fbff;font-size:clamp(15px,1.7vw,21px);line-height:1.25}
+.session-compare span:nth-child(2) b{color:#cbff99}
+#overview .product-intro #product-date,#week .period-highlight h3{text-transform:none}
+#overview .product-intro #product-date::first-letter{text-transform:uppercase}
+@media(max-width:680px){
+ #overview .product-intro{display:flex;flex-flow:row nowrap;justify-content:space-between;align-items:center}
+ #overview .product-intro #product-date{margin:0;max-width:42%;line-height:1.4}
+ #training .training-week-head{row-gap:12px}
+ .session-compare span{font-size:11px;text-align:center}
+}

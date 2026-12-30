@@ -122,7 +122,7 @@
     el('product-week-copy').textContent = week.length ? `${week.length} ${week.length===1?'sesión':'sesiones'} · ${minutes>=60?Math.floor(minutes/60)+' h ':''}${minutes%60} min` : 'Sin sesiones esta semana';
     el('product-week-days').innerHTML = ['L','M','X','J','V','S','D'].map((label,i)=>{
       const d=new Date(monday);d.setDate(d.getDate()+i);const key=dayKey(d),count=week.filter(a=>dateOf(a)===key).length;
-      return `<button type="button" data-open-day="${key}" aria-label="${key} · ${count} sesiones" class="product-day ${count?'trained':''} ${key===today?'current':''} ${key>today?'future':''}" title="${esc(d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric'}))}: ${count} sesiones"><span>${label}</span><b>${count?'✓':d.getDate()}</b></button>`;
+      return `<button type="button" data-open-day="${key}" aria-label="${key} · ${count} ${count===1?"sesión":"sesiones"}" class="product-day ${count?'trained':''} ${key===today?'current':''} ${key>today?'future':''}" title="${esc(d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric'}))}: ${count} sesiones"><span>${label}</span><b>${count?'✓':d.getDate()}</b></button>`;
     }).join('');
     const sports=[['Run','Carrera','km'],['Weight Training','Fuerza','sesiones'],['Ride','Bici','km']];
     el('product-week-sports').innerHTML=sports.map(([sport,label,unit])=>{
@@ -400,8 +400,8 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
    document.getElementById(id+'-title').textContent=id==='week'?'Esta semana':begin.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
    document.getElementById(id+'-caption').textContent=id==='week'?`Desde el ${begin.toLocaleDateString('es-ES',{day:'numeric',month:'short'})} · semana en curso`:previous?'Mes completo':'En curso · hasta el '+now.getDate();
    const prefix=id==='month'?['L','M','X','J','V','S','D'].map(d=>'<small>'+d+'</small>').join('')+'<span></span>'.repeat((begin.getDay()+6)%7):'';
-   const cells=prefix+Array.from({length:days},(_,i)=>{const d=new Date(begin);d.setDate(d.getDate()+i);const k=key(d),count=activities.filter(a=>a.date.slice(0,10)===k).length;return `<button type="button" data-open-day="${k}" aria-label="${k} · ${count} sesiones" class="period-day ${count?'done':''} ${k===today?'today':''}" title="${k}: ${count} sesiones"><small>${id==='week'?['L','M','X','J','V','S','D'][i]:i+1}</small>${id==='week'?`<b>${count?'✓':'·'}</b>`:''}</button>`}).join('');
-   const sports=[['Run','🏃','Carrera'],['Ride','🚴','Bici'],['Weight Training','🏋️','Fuerza']].map(([sport,icon,label])=>{const a=activities.filter(x=>x.sport===sport),value=sport==='Weight Training'?`${a.length} sesiones`:`${new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(a.reduce((n,x)=>n+(Number(x.distance_km)||0),0))} km`;return `<div><span>${label}</span><strong>${value}</strong></div>`}).join('');
+   const cells=prefix+Array.from({length:days},(_,i)=>{const d=new Date(begin);d.setDate(d.getDate()+i);const k=key(d),count=activities.filter(a=>a.date.slice(0,10)===k).length;return `<button type="button" data-open-day="${k}" aria-label="${k} · ${count} ${count===1?"sesión":"sesiones"}" class="period-day ${count?'done':''} ${k===today?'today':''}" title="${k}: ${count} sesiones"><small>${id==='week'?['L','M','X','J','V','S','D'][i]:i+1}</small>${id==='week'?`<b>${count?'✓':'·'}</b>`:''}</button>`}).join('');
+   const sports=[['Run','🏃','Carrera'],['Ride','🚴','Bici'],['Weight Training','🏋️','Fuerza']].map(([sport,icon,label])=>{const a=activities.filter(x=>x.sport===sport),value=sport==='Weight Training'?`${a.length} ${a.length===1?'sesión':'sesiones'}`:`${new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(a.reduce((n,x)=>n+(Number(x.distance_km)||0),0))} km`;return `<div><span>${label}</span><strong>${value}</strong></div>`}).join('');
    document.getElementById(id+'-metrics').innerHTML=`<div class="period-hero-number"><strong>${active.size}</strong><span>días en<br>movimiento <small>de ${days}</small></span><i class="active-ring" style="--progress:${active.size/days*100}%" aria-hidden="true"></i></div><div class="period-calendar ${id==='month'?'month-dots':''}" aria-label="Días con actividad">${cells}</div><div class="period-total"><span><b>${activities.length}</b> sesiones</span><span><b>${Math.floor(minutes/60)} h ${minutes%60} min</b> entrenados</span></div><div class="period-sport-strip">${sports}</div>`;
   }
   const title=document.querySelector('#week .greeting h1');if(title)title.textContent='Tu semana';
@@ -1230,17 +1230,76 @@ function patchStravaMetrics(saved,incoming,activeIds){
  }
  return {fields,count,matched};
 }
+// Migrated rows may have a local key and a previously verified Strava association.
+// Work on copies so the original ID, session notes and deletion keys never move.
+function historyLinks(rows,active,lookup){
+ const localKeys=new Set(active.map(activityDeleteKey)),seen=new Set(),duplicates=new Set();
+ const pairs=[];
+ for(const record of rows){
+  if(record.source==='Manual')continue;
+  const ids=new Set([record.strava_id,...lookup(record)].filter(Boolean).map(String));
+  if(ids.size!==1)continue;
+  const [id]=ids;
+  if(seen.has(id))duplicates.add(id);
+  seen.add(id);
+  if(!localKeys.has(activityDeleteKey(record)))continue;
+  pairs.push({record,id});
+ }
+ return pairs.filter(pair=>!duplicates.has(pair.id));
+}
 async function fillStravaHistory(){
+ await window.flushAthleteStateSync();
  const response=await fetch('/api/strava/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({after:0})});
  const data=await response.json();
  if(!response.ok||!Array.isArray(data.activities))throw Error(data.error||'No se pudo leer Strava.');
- const rows=readSavedActivities();
- const result=patchStravaMetrics(rows,data.activities,new Set(DATA.activities.map(a=>String(a.strava_id||''))));
- if(result.count){
+ const snapshot=localStorage.getItem('athleteLocalActivitiesV1');
+ const rows=readSavedActivities(),known=readStravaActivitySummaries(),matches=JSON.parse(localStorage.getItem('athleteStravaActivityMatchesV1')||'{}');
+ const links=historyLinks(rows,DATA.activities,r=>{
+   const k=activityNoteKey(r);return [matches[k],known[k]?.strava_id,known[k]?.rideMarks?.id];
+ });
+ const index=new Map();
+ for(const a of data.activities){
+  const id=String(a.strava_id);
+  index.set(id,index.has(id)?null:a);
+ }
+ const todo=links.filter(({record:r,id})=>{
+  const a=index.get(id);
+  return a&&r.date&&a.date&&a.sport===r.sport&&a.date.slice(0,10)===r.date.slice(0,10);
+ }).sort((x,y)=>y.record.date.localeCompare(x.record.date));
+ let fields=0,lookups=0,paused=false;
+ const changed=new Set();
+ const add=(record,id,remote)=>{
+  const copy={...record,source:'Strava',strava_id:id};
+  const result=patchStravaMetrics([copy],[remote],new Set([id]));
+  if(result.fields){
+   for(const key of Object.keys(copy))if(key!=='source'&&key!=='strava_id'&&copy[key]!==record[key])record[key]=copy[key];
+   fields+=result.fields;changed.add(id);
+  }
+ };
+ for(const {record,id} of todo)add(record,id,index.get(id));
+ const pending=todo.filter(({record:r})=>(!r.calories||!(r.samples?.length>=2))&&!r.stravaDetailCheckedAt);
+ for(const {record,id} of pending.slice(0,12)){
+  document.getElementById('strava-feedback').textContent='Consultando detalles · '+(lookups+1)+' de '+Math.min(12,pending.length);
+  try{
+   const res=await fetch('/api/strava/activity/'+encodeURIComponent(id)+'/streams');
+   if(!res.ok){paused=true;break}
+   const info=await res.json(),a=info.summary;
+   if(!a||String(a.strava_id)!==id||a.sport!==record.sport||a.date?.slice(0,10)!==record.date.slice(0,10))continue;
+   add(record,id,a);
+   if(!(record.samples?.length>=2)&&Array.isArray(info.samples)&&info.samples.length>=2){
+    record.samples=compactStreamSamples(info.samples,300);record.sample_count=record.samples.length;
+    fields++;changed.add(id);
+   }
+   record.stravaDetailCheckedAt=Date.now();
+   lookups++;
+  }catch{paused=true;break}
+ }
+ if(changed.size||lookups){
+  if(snapshot!==localStorage.getItem('athleteLocalActivitiesV1'))throw Error('El historial cambió durante la revisión. Vuelve a intentarlo.');
   localStorage.setItem('athleteLocalActivitiesV1',JSON.stringify(rows));
   await window.flushAthleteStateSync();
  }
- return result;
+ return {fields,count:changed.size,matched:todo.length,lookups,paused,pending:pending.length-lookups};
 }
 if(typeof module!=='undefined')module.exports.patchStravaMetrics=patchStravaMetrics;
 
