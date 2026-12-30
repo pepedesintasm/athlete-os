@@ -278,6 +278,61 @@ def ensure_access_token(email):
                                      "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]})
             persist_strava_tokens(email, tokens)
         return tokens["access_token"]
+def activity_media(details, access):
+    """Use only media returned to the connected athlete. Do not copy GPS or tokens."""
+    info = details.get("photos") or {}
+    primary = info.get("primary")
+    expected = max(int(info.get("count") or 0), int(details.get("total_photo_count") or 0),
+                   int(details.get("photo_count") or 0), int(bool(primary)))
+    media, seen = [], set()
+    def safe_url(value):
+        if not isinstance(value, str) or not value.startswith("https://"):
+            return ""
+        host = urlparse(value).hostname or ""
+        return value if host.endswith((".cloudfront.net", ".strava.com", ".stravausercontent.com", ".cdninstagram.com")) else ""
+
+    def largest(urls):
+        if not isinstance(urls, dict):
+            return ""
+        for key in sorted(urls, key=lambda x: int(x) if str(x).isdigit() else 0, reverse=True):
+            link = safe_url(urls[key])
+            if link:
+                return link
+        return ""
+
+    def add(item):
+        if not isinstance(item, dict):
+            return
+        photo = largest(item.get("urls")) or safe_url(item.get("url"))
+        video = safe_url(item.get("video_url")) or largest(item.get("video_urls"))
+        if photo.split("?")[0].lower().endswith((".mp4", ".mov", ".webm")):
+            video, photo = photo, ""
+        uid = item.get("unique_id") or item.get("id") or video or photo
+        if not (photo or video) or uid in seen:
+            return
+        seen.add(uid)
+        media.append({"photo":photo, "video":video, "caption":str(item.get("caption") or ""),
+                      "preview":bool(not video and (item.get("video") or "video" in str(item.get("type")).lower()))})
+    if expected:
+        try:
+            url = f"https://www.strava.com/api/v3/activities/{int(details['id'])}/photos"
+            for page in range(1, (expected+99)//100+1):
+                query = urlencode({"photo_sources":"true","size":1600,"page":page,"per_page":100})
+                batch = request_json(url+"?"+query, headers={"Authorization":f"Bearer {access}"})
+                if not isinstance(batch, list) or not batch:
+                    break
+                before = len(media)
+                for item in batch:
+                    add(item)
+                if len(media) == before or len(media) >= expected:
+                    break
+        except (HTTPError, URLError, TimeoutError, ValueError):
+            pass  # The activity details and primary image may still be available.
+        if not media:
+            add(primary)
+    return {"items":media, "count":expected}
+
+
 def normalize_activity(item):
     kind = item.get("sport_type") or item.get("type") or "Workout"
     if kind in {"Run", "TrailRun", "VirtualRun", "Treadmill"}:
@@ -309,7 +364,8 @@ def normalize_activity(item):
         "sport": sport,
         "date": start,
         "start_epoch": start_epoch,
-        "description": item.get("name") or "Actividad de Strava",
+        "name": item.get("name") or "Actividad de Strava",
+        "description": item.get("description") or "",
         "distance_km": round(distance_km, 3),
         "moving_s": moving,
         "elapsed_s": elapsed,
@@ -706,27 +762,17 @@ class Handler(BaseHTTPRequestHandler):
                     meters=streams.get("distance",{}).get("data",[])
                     self.send_json(200,{"samples":list(zip(times,meters)) if len(times)==len(meters) else []})
                     return
-                if parse_qs(url.query).get("review")==["segment"]:
-                    query=urlencode({"keys":"latlng,time,distance","key_by_type":"true"})
-                    streams=request_json(f"https://www.strava.com/api/v3/activities/{activity_id}/streams?{query}",headers={"Authorization":f"Bearer {access}"})
-                    if not isinstance(streams,dict):
-                        raise ValueError("Formato de recorrido desconocido.")
-                    gps,times,meters=[streams.get(k,{}).get("data",[]) for k in ("latlng","time","distance")]
-                    # Preserve the sample index before either display stream is simplified.
-                    track=[]
-                    if len(gps)==len(times)==len(meters):
-                        track=[[p[0],p[1],t,m] for p,t,m in zip(gps,times,meters)
-                               if isinstance(p,list) and len(p)==2 and all(isinstance(v,(float,int)) for v in (*p,t,m))
-                               and -90<=p[0]<=90 and -180<=p[1]<=180]
-                    self.send_json(200,{"track":track})
-                    return
                 query = urlencode({"keys": "time,heartrate,cadence,distance,altitude,velocity_smooth,watts,latlng", "key_by_type": "true"})
                 details = request_json(f"https://www.strava.com/api/v3/activities/{activity_id}", headers={"Authorization": f"Bearer {access}"})
+                result = {"summary":normalize_activity(details), "media":activity_media(details, access)}
+                if parse_qs(url.query).get("review")==["details"]:
+                    self.send_json(200, result)
+                    return
                 try:
                     streams = request_json(f"https://www.strava.com/api/v3/activities/{activity_id}/streams?{query}", headers={"Authorization": f"Bearer {access}"})
-                except HTTPError as exc:
-                    if exc.code != 404:
-                        raise
+                except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+                    if getattr(exc, "code", None) != 404:
+                        result["stream_error"] = True
                     streams = {}
                 def values(name):
                     value = streams.get(name, {}) if isinstance(streams, dict) else next((x for x in streams if x.get("type") == name), {})
@@ -738,7 +784,7 @@ class Handler(BaseHTTPRequestHandler):
                 route = [point[:2] for point in values("latlng") if isinstance(point, list) and len(point) >= 2 and all(isinstance(v, (float, int)) for v in point[:2]) and -90 <= point[0] <= 90 and -180 <= point[1] <= 180]
                 if len(route) > 3000:
                     route = [route[round(i * (len(route) - 1) / 2999)] for i in range(3000)]
-                self.send_json(200, {"samples": samples, "sample_count": len(samples), "route": route, "summary": normalize_activity(details)})
+                self.send_json(200, {**result, "samples": samples, "sample_count": len(samples), "route": route})
         except (HTTPError, URLError, TimeoutError, ValueError) as exc:
             self.strava_error(email, exc)
 

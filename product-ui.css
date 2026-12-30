@@ -1044,8 +1044,7 @@ body .content{max-width:1480px;margin-inline:auto}
 @media(max-width:470px){.manual-extra>div{grid-template-columns:1fr}#add .backup-actions{display:grid;gap:8px}}
 
 /* Activity studio */
-#activities .detail-head{padding:22px 0 18px;display:flex;align-items:center;gap:18px}
-#activities .detail-head:before{content:'';flex:none;width:5px;height:73px;border-radius:8px;background:var(--session);box-shadow:0 0 20px color-mix(in srgb,var(--session) 38%,transparent)}
+#activities .detail-head{padding:20px 0;display:block;text-align:left}
 #activities .detail-title{line-height:1.1;margin:7px 0}
 #activities .detail-sub{color:#9db6c3;font-size:13px}
 #activities .detail-description:not(.empty){border-radius:0 14px 14px 0;background:#11202b;font-size:15px;line-height:1.5}
@@ -1056,25 +1055,9 @@ body .content{max-width:1480px;margin-inline:auto}
 #activities .activity-feeling-card{background:#10232d;border-radius:17px}
 #activities .activity-route-card{background:#0c141d}
 #activities .activity-route-wrap{background:#05070a;border-color:#26333e}
-#activities .activity-route-head h2,#activities .detail-chart h2,#activities .segment-board h2{font-size:clamp(20px,2vw,26px);letter-spacing:-.04em;margin:6px 0}
+#activities .activity-route-head h2,#activities .detail-chart h2{font-size:clamp(20px,2vw,26px);letter-spacing:-.04em;margin:6px 0}
 #activities .activity-route-head p{font-size:12px}
-#activities .route-reset,#activities .segment-board button{padding:10px 15px;border-radius:13px;font-size:13px;background:#192e3c;color:#beebf4;border:1px solid #375465;cursor:pointer;min-height:42px}
-#activities .segment-board[hidden]{display:none}
-#activities .segment-board{margin:15px 0;padding:clamp(16px,2vw,26px);background:radial-gradient(ellipse at top right,#21433f,transparent 65%),#11202b;border-radius:22px;border:1px solid #335353}
-.segment-board header,.sg-current{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.segment-board small{color:#aeebb5;font-size:11px;letter-spacing:.14em;font-weight:700}
-#activities .segment-board header button,#activities .sg-select button{background:#cffa93;color:#172510;border:0;font-weight:700}
-.segment-board section:not(:empty){border-top:1px solid #ffffff17;padding-top:16px;margin-top:14px;font-size:14px;color:#b8d2da}
-.sg-pick,.sg-select{display:grid;grid-template-columns:minmax(100px,1fr) minmax(0,4fr);gap:16px;align-items:end}
-.sg-select{grid-template-columns:minmax(0,1fr) auto}
-.segment-board label{min-width:0;display:grid;gap:8px}
-.segment-board select,.segment-board input{min-width:0;width:100%;height:44px;accent-color:#cafa8d;font-size:16px;color:#f1fbff}
-.segment-board select{background:#0a1921;border:1px solid #34515d;border-radius:12px;padding:8px}
-.sg-current{margin:12px 0;padding:14px;border-radius:14px;background:#091921;color:#c8dce2;font-variant-numeric:tabular-nums}
-.sg-current strong{font-size:24px;color:#d4fc9b}
-.sg-results strong{color:#8ceaf5}
-.segment-board p{font-size:13px;line-height:1.5;margin:12px 0 0}
-#activities .segment-board button:disabled{opacity:.55;cursor:default}
+#activities .route-reset{padding:10px 15px;border-radius:13px;font-size:13px;background:#192e3c;color:#beebf4;border:1px solid #375465;cursor:pointer;min-height:42px}
 #activities .detail-chart{background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--trace,#9be4ff) 9%,transparent),transparent 55%),#0f1c26}
 #activities .detail-chart .chart-tabs button{border:1px solid #334956;background:#0a161f;color:#afc8d3}
 #activities .detail-chart .chart-tabs button.active{background:color-mix(in srgb,var(--trace) 77%,white);color:#091621;border-color:transparent}
@@ -1091,6 +1074,47 @@ body .content{max-width:1480px;margin-inline:auto}
  #activities #detail-grid .metric-tile:nth-child(-n+3) .metric-value{font-size:21px}
  #activities .detail-chart .chart-summary span{padding:10px 7px;font-size:11px}
  #activities .detail-chart .chart-summary b{font-size:14px}
- .sg-select{grid-template-columns:minmax(0,1fr)}
- .sg-pick{gap:9px}
+}
+
+/* Activity story, athlete review and telemetry */
+#activities .detail-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 18px;width:100%}
+#activities .detail-heading .eyebrow{grid-column:1/2;font-size:11px;letter-spacing:.14em}
+#activities .detail-heading h2{margin:0;line-height:1.16;overflow-wrap:anywhere;letter-spacing:-.045em}
+#activities .detail-heading .detail-sub{grid-column:2;grid-row:1/3;justify-self:end}
+#activities .detail-sub a,#activity-media a{display:inline-flex;align-items:center;min-height:42px;border-radius:22px;border:1px solid #ff996844;background:#ff884711;color:#ffb48e;font-weight:650;font-size:13px;text-decoration:none;padding:0 16px}
+#activities #detail-description:not(.empty){margin:0 0 20px;max-width:76ch;padding:0;border:0;background:none;color:#c4d5dc;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+#activity-media:empty{display:none}
+#activity-media{margin:0 0 20px;font-size:13px;color:#a6bbc9}
+.session-photos{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#47616c transparent;padding:0 0 6px}
+#activity-media .session-photos :is(video,button){scroll-snap-align:start;flex:none;display:block;width:min(78%,355px);height:clamp(170px,20vw,245px);background:#09131d;padding:0;overflow:hidden;border:1px solid #ffffff16;border-radius:19px}
+#activity-media .session-photos button{cursor:zoom-in}
+.session-photos img{display:block;width:100%;height:100%;object-fit:cover}
+.session-lightbox{padding:10px;background:#0a131a;border-radius:20px;border:1px solid #ffffff18;max-width:94vw;max-height:94dvh;color:#e0eaf0}
+.session-lightbox::backdrop{background:#010710d9;backdrop-filter:blur(8px)}
+.session-lightbox img{display:block;max-height:74dvh;max-width:88vw;border-radius:13px}
+.session-lightbox button,#activity-media>button{display:block;cursor:pointer;margin:0 0 10px auto;background:#1a303c;color:#e1f3fc;border:1px solid #304953;border-radius:14px;padding:12px 16px}
+.session-lightbox p{font-size:14px;padding:0 12px;max-width:70ch;overflow-wrap:anywhere}
+#activities #activity-detail-view .activity-feeling-card{background:radial-gradient(ellipse at 8% 0%,#4c387863,transparent 60%),linear-gradient(120deg,#211f38,#191d31);border-color:#51476b}
+#activities .activity-feeling-card strong{color:#e2cfff;font-size:18px}
+#activities .activity-feeling-card :is(small,label,.feeling-saved){color:#c3b9dd}
+#activities .activity-feeling-card select{background:#16172c;color:#efe9ff;border:1px solid #665589}
+.trace-options{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:14px;margin:20px 0}
+#activities .trace-options .chart-tabs{margin:0}
+#activities .trace-options .chart-tab:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-right:7px}
+#activities .trace-options .chart-tab.active:before{background:#10222d}
+#chart-compare:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#b1c6d0;font-size:13px}
+#chart-compare select{border:1px solid #395361;background:#0e1e2b;color:#e4f6ff;padding:10px 12px;min-height:42px;border-radius:12px;font:inherit}
+#activities .detail-chart .chart-summary span{font-size:13px;gap:2px}
+#activities .detail-chart .chart-summary small{color:#b4c7d0;font-size:12px}
+#activities .detail-chart .chart-summary span:nth-child(3n+2) b{color:var(--ink)}
+#activities .detail-chart .chart-summary b{margin:4px 0 0}
+#activities .trace-marker{top:12px;bottom:28px;height:auto;width:1px;background:#cbe3f988;box-shadow:none;border:0;transform:none}
+#activities #detail-tooltip{background:#08111af5;padding:11px;border:1px solid #ffffff27;border-radius:13px;line-height:1.65;min-width:142px;pointer-events:none;z-index:3;transform:none;white-space:nowrap;font-size:12px}
+@media(max-width:680px){
+ #activities .detail-heading{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+ #activities .detail-sub a{padding:0 12px;min-height:36px;font-size:12px}
+ #activities .trace-options .chart-tabs,#chart-compare{width:100%}
+ #chart-compare select{flex:1;min-width:0;font-size:16px}
+ #activities .detail-chart .chart-summary small{font-size:11px}
+ #activities .detail-chart .chart-summary b{font-size:13px}
 }
