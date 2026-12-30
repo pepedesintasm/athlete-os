@@ -1233,7 +1233,9 @@ function patchStravaMetrics(saved,incoming,activeIds){
 // Migrated rows may have a local key and a previously verified Strava association.
 // Work on copies so the original ID, session notes and deletion keys never move.
 function historyLinks(rows,active,lookup){
- const localKeys=new Set(active.map(activityDeleteKey)),seen=new Set(),duplicates=new Set();
+ // The stream cache can add a Strava ID to the in-memory view only.
+ const stableKey=r=>r.local_id?'local:'+r.local_id:activityDeleteKey(r);
+ const localKeys=new Set(active.map(stableKey)),seen=new Set(),duplicates=new Set();
  const pairs=[];
  for(const record of rows){
   if(record.source==='Manual')continue;
@@ -1242,7 +1244,7 @@ function historyLinks(rows,active,lookup){
   const [id]=ids;
   if(seen.has(id))duplicates.add(id);
   seen.add(id);
-  if(!localKeys.has(activityDeleteKey(record)))continue;
+  if(!localKeys.has(stableKey(record)))continue;
   pairs.push({record,id});
  }
  return pairs.filter(pair=>!duplicates.has(pair.id));
