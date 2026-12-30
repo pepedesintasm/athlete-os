@@ -545,6 +545,11 @@ class Handler(BaseHTTPRequestHandler):
                 upcoming=target_week(now)
                 self.send_json(200,{"current":ensure_weekly_plan(email,current),"next":ensure_weekly_plan(email,upcoming) if upcoming!=current else None,"scheduler_configured":bool(os.environ.get("WEEKLY_PLAN_SECRET"))})
                 return
+            if url.path == "/api/activity-revision":
+                with database() as db:
+                    row = db.execute("SELECT revision FROM app_state WHERE email=?", (email,)).fetchone()
+                self.send_json(200, {"revision": row[0] if row else 0})
+                return
             if url.path == "/api/app-state":
                 with database() as db:
                     row = db.execute("SELECT state_json,updated_at,revision FROM app_state WHERE email=?", (email,)).fetchone()

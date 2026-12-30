@@ -270,10 +270,39 @@
   window.addEventListener('online', () => { if (sync.ready && sync.dirty.size) scheduleSync(); });
   window.addEventListener('beforeunload', event => { if (sync.ready && sync.dirty.size) { persistDraft(); event.preventDefault(); event.returnValue = ''; } });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && sync.ready && sync.dirty.size) window.flushAthleteStateSync().catch(() => {}); });
+  let historyBusy = false, historyRevision = -1;
+  window.checkActivityUpdates = async function () {
+    const eligible = () => initialized && sync.ready && !sync.conflicted && !sync.dirty.size &&
+      !sync.running && !document.hidden && document.getElementById('overview')?.classList.contains('active');
+    if (historyBusy || !eligible()) return;
+    historyBusy = true;
+    const serial = sync.serial, account = activeEmail;
+    const safe = () => eligible() && serial === sync.serial && account === activeEmail;
+    try {
+      const status = await requestJSON('/api/activity-revision');
+      if (!safe() || status.revision <= Math.max(historyRevision, sync.revision)) return;
+      const snapshot = await requestJSON('/api/app-state');
+      if (!safe() || !snapshot.state || snapshot.revision < status.revision) return;
+      // Only refresh activity sources. Keep the write revision for conflict checks on other fields.
+      let changed = false;
+      for (const key of ['athleteLocalActivitiesV1','athleteDeletedActivitiesV1','athleteStravaSyncAfterV1','athleteStravaSyncLogV1']) {
+        const value = snapshot.state[key];
+        if (value === accountData.get(key)) continue;
+        if (typeof value === 'string') { accountData.set(key,value); sync.baseline[key] = value; }
+        else { accountData.delete(key); delete sync.baseline[key]; }
+        changed = true;
+      }
+      if (changed) window.refreshActivityHistory();
+      historyRevision = snapshot.revision;
+    } catch (_) { /* Retry on the next visit without interrupting offline browsing. */ }
+    finally { historyBusy = false; }
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) window.checkActivityUpdates(); });
   window.addEventListener('focus', async () => {
     if (!initialized) return;
     try {
       const status = await requestJSON('/api/auth/status');
+      if (status.authenticated && String(status.email).toLowerCase() === activeEmail) window.checkActivityUpdates();
       if (!status.authenticated || String(status.email).toLowerCase() !== activeEmail) {
         persistDraft(); sync.ready = false; clearTimeout(timer); location.reload();
       }
