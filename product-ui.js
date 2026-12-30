@@ -1533,14 +1533,49 @@ function segmentSlice(track,start,length){
  const seconds=points.at(-1)[2]-points[0][2];
  return seconds>0?{points,start,length,seconds}:null;
 }
-function compareSegment(ref,track){
+function nearbyStarts(track,latitude){
+ const scale=Math.max(.001,Math.cos(latitude*Math.PI/180)),grid=new Map();
+ const cell=p=>[Math.floor(p[0]*5000),Math.floor(p[1]*scale*5000)];
+ // Each cell spans about 22 m. Only search neighbouring cells, even on long rides.
+ for(let m=track[0][3];m<=track.at(-1)[3]-500;m+=5){
+  const p=trackPoint(track,m);
+  if(!p)continue;
+  const key=cell(p).join(',');
+  if(!grid.has(key))grid.set(key,[]);
+  grid.get(key).push(m);
+ }
+ return p=>{
+  const [x,y]=cell(p),starts=[];
+  for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++){
+   const list=grid.get(i+','+j);if(list)starts.push(...list);
+  }
+  return starts;
+ };
+}
+function sharedSection(track,candidate,length,nearby){
+ const first=Math.ceil(track[0][3]/50)*50;
+ for(const len of new Set([length,500])){
+  for(let start=first;start<=track.at(-1)[3]-len;start+=50){
+   const p=trackPoint(track,start);
+   if(!p)continue;
+   const starts=nearby(p);
+   if(!starts.length)continue;
+   const section=segmentSlice(track,start,len);
+   if(section&&compareSegment(section,candidate,starts))return section;
+  }
+ }
+ return null;
+}
+function compareSegment(ref,track,starts=nearbyStarts(track,ref.points[0][0])(ref.points[0])){
  const origin=ref.points[0],scale=Math.cos(origin[0]*Math.PI/180);
  const metres=(a,b)=>111195*Math.hypot(a[0]-b[0],scale*(a[1]-b[1]));
  let best=null,score=Infinity;
  // Search in the recorded direction. Endpoints alone can match different streets.
- for(let start=track[0][3];start<=track.at(-1)[3]-ref.length;start+=5){
+ for(const start of starts){
   const p=trackPoint(track,start);
   if(!p||metres(origin,p)>18)continue;
+  const end=trackPoint(track,start+ref.length);
+  if(!end||metres(ref.points.at(-1),end)>18)continue;
   const candidate=segmentSlice(track,start,ref.length);
   if(!candidate)continue;
   const gaps=candidate.points.map((q,i)=>metres(ref.points[i],q));
@@ -1628,8 +1663,22 @@ function prepareSegments(a){
    try{
     const candidate=await getTrack(row);
     if(token!==version||!area.isConnected)return;
-    const match=compareSegment(ref,candidate);
-    if(!match){note.textContent='No hay una coincidencia fiable en esta actividad.';return}
+    const nearby=nearbyStarts(candidate,ref.points[0][0]);
+    const match=compareSegment(ref,candidate,nearby(ref.points[0]));
+    if(!match){
+     const shared=sharedSection(track,candidate,ref.length,nearby);
+     note.textContent=shared?'Este tramo no coincide. Hay otro en común. ':'No se ha encontrado un tramo fiable de al menos 500 m en el mismo sentido.';
+     if(shared){
+      const jump=document.createElement('button');jump.type='button';
+      jump.textContent='Comparar '+kms(shared.start)+' → '+kms(shared.start+shared.length);
+      jump.onclick=()=>{
+       length.value=String(shared.length);matches.clear();refresh();
+       slider.value=String(shared.start);other.value=String(options.indexOf(row));refresh();compare.click();
+      };
+      note.append(jump);
+     }
+     return;
+    }
     matches.set(row,match);
     results.replaceChildren();
     for(const [b,s] of [...matches].sort((a,b)=>a[1].seconds-b[1].seconds)){
