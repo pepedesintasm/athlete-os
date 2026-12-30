@@ -741,3 +741,153 @@ dialog.endurance-dialog .session-rating select{padding-inline:8px}
  #overview .today-actions .today-link{padding-inline:3px}
  #overview .today-actions [data-next-today]{padding-inline:8px}
 }
+
+/* Shared navigation, typography and visual hierarchy */
+body.authenticated{--ink:#f2f7fa;--quiet:#a3b8c5;--rim:#ffffff17;--glass:#101c25;background:#080e14;color:var(--ink);font-variant-numeric:tabular-nums}
+#overview,#add,#week{--page-tone:#cafa8d}
+#activities,#heart{--page-tone:#70e1df}
+#training,#fitness{--page-tone:#c7fa85}
+#records{--page-tone:#ffd587}
+#project,#predictions{--page-tone:#c5afff}
+.main{background:radial-gradient(ellipse at 80% 0,#17334152,transparent 670px);min-width:0}
+body .content{max-width:1480px;margin-inline:auto}
+.authenticated .sidebar{background:#0b131b;border-right:1px solid var(--rim);box-shadow:none;padding-block:22px}
+.sidebar .brand{margin-bottom:20px}
+.sidebar .nav-label{display:block;color:#86a0b0;font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.14em;padding:0 12px;margin:17px 0 6px}
+.sidebar .nav{gap:3px}
+.sidebar .nav button{min-height:42px;border-radius:12px;padding:10px 12px;font-weight:550;font-size:13px;gap:12px;color:#bed0da}
+.sidebar .nav button.active:before,.sidebar:after,.topbar:after{display:none}
+.sidebar .nav button.active{background:linear-gradient(110deg,#c7ff831e,#baf9760d);box-shadow:inset 0 0 0 1px #bcfa732f;color:#d1ff9d}
+.sidebar .nav button.active .ico{color:inherit}
+.nav button.active:after{content:'';margin-left:auto;width:6px;height:6px;border-radius:50%;background:#c9ff83;box-shadow:0 0 10px #baff7570}
+@media(min-width:681px){
+ body.authenticated .sidebar{position:sticky;top:0;align-self:start;max-height:100dvh;height:100dvh;overflow:auto;scrollbar-width:thin}
+ .main .topbar{height:66px;padding:0 clamp(20px,3vw,48px)}
+ body .content{padding:clamp(22px,3vw,42px)}
+}
+@media(min-width:681px) and (max-height:780px){
+ .sidebar .nav-label{margin:10px 0 3px}.sidebar .brand{margin-bottom:6px}
+ .sidebar .nav button{min-height:36px;padding:8px 10px}
+}
+.main .topbar{background:#0b131be8;border-bottom:1px solid var(--rim);backdrop-filter:blur(22px);gap:10px}
+.main .crumb{color:#8ba2b0;letter-spacing:.06em;background:transparent;padding:0;border:0;box-shadow:none}
+.main .crumb:before{display:none}
+.main #crumb{color:#dce7ea;letter-spacing:0;font-weight:600}
+.topbar .quick-open,.topbar .sync-link,.topbar #page-reload{border:1px solid #ffffff18;background:#ffffff05;color:#cfdee6;border-radius:13px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 12px;min-height:40px;font-size:13px}
+.topbar #page-reload{padding:0;width:40px}
+.quick-open svg,.tile-meta svg,#quick-find svg,.endurance-week-nav small svg,.mobile-more-panel svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.quick-open kbd{font-family:inherit;background:#ffffff0b;border-radius:5px;padding:2px 6px;color:#adc2cb;font-size:11px}
+.sync-link small{font-size:11px;color:#a6bbc9}
+.sync-link i{background:#8194a0;border-radius:50%;width:7px;height:7px}
+.sync-link[data-state=ok] i{background:#73ebbd;box-shadow:0 0 10px #63efb481}
+.sync-link[data-state=error] i{background:#ff9974}
+#quick-find{margin:clamp(24px,12vh,110px) auto auto;padding:0;width:min(560px,94vw);max-height:78dvh;color:#ecf5f8;background:#101b25;border:1px solid #3a5261;box-shadow:0 40px 130px #000b;border-radius:23px}
+#quick-find::backdrop{background:#040b13b8;backdrop-filter:blur(8px)}
+.find-head,.find-results button{display:flex;align-items:center;gap:12px}
+.find-head{padding:12px;border-bottom:1px solid var(--rim)}
+#quick-find input{flex:1;background:none;color:white;border:0;font-size:16px;min-width:0;padding:10px}
+.find-head button{font-size:20px;border:0;background:#ffffff0a;border-radius:12px;width:40px;height:40px}
+.find-results{padding:12px;overflow:auto;max-height:calc(78dvh - 75px)}
+.find-results h3{margin:15px 12px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.11em;color:#9eb6c5}
+.find-results button{padding:12px;width:100%;background:none;border:0;border-radius:12px;text-align:left;color:#edf6f9;min-height:46px}
+.find-results button span:not(.ico){min-width:0;overflow-wrap:anywhere}
+.find-results button small{margin-left:auto;color:#adc5cf}
+.find-results button:hover,.find-results button:focus-visible{background:#283d45}
+.page .greeting,.page .product-intro{margin:0 0 24px;align-items:center}
+.page .greeting h1,.page .product-intro h1,#records .fm-head h1{font-size:clamp(32px,3.3vw,48px);font-weight:730;letter-spacing:-.05em;line-height:1.1;margin:6px 0;text-wrap:balance}
+.page .greeting .eyebrow,.page .product-intro .eyebrow,#records .fm-head>div>small{font-size:10px;letter-spacing:.16em;color:var(--page-tone);font-weight:650}
+.page .greeting p{max-width:65ch;color:var(--quiet);margin:7px 0 0}
+.page .card{border-color:#30404a;box-shadow:0 8px 25px #0000000e}
+.page :is(button,input,summary,select,[role=button]){scroll-margin-block:85px 95px}
+:is(button,summary,[role=button],input,select):focus-visible{outline:2px solid #caff84;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+ .page.active{animation:flow-in .24s ease-out}
+ @keyframes flow-in{from{opacity:.55;translate:0 4px}to{opacity:1;translate:0 0}}
+ .nav button,.topbar button,.page button,.activity-row,.project-week-card,.metric-tile{transition:background-color .17s,border-color .17s,box-shadow .17s,translate .17s}
+ .page button:active,.mobile-dock button:active{translate:0 1px}
+}
+@media(hover:hover){
+ .nav button:hover,.topbar button:hover,.page [data-open-day]:hover{background-color:#ffffff12;color:white}
+ .page .activity-row:hover,.project-week-card:hover,.metric-tile:hover{border-color:#81a6b8;translate:0 -2px}
+}
+#overview .product-intro #product-date{background:none;border:none;padding:0;text-transform:capitalize;color:#b8cbd5}
+#overview .product-section-head:has(+ #product-consistency-label),#product-consistency-label{display:none}
+#overview .performance-milestones{margin:16px 0;gap:16px}
+#overview .product-consistency{background:radial-gradient(ellipse at 105% -5%,#2d7c8355,transparent 68%),#11202b}
+#overview .product-consistency-heading strong{font-size:16px;color:#e3f3fb}
+#overview button.product-day,#week button.period-day{padding:0;min-width:0;border:0;background-color:transparent;border-radius:10px}
+#overview button.product-day{color:#a7beca}
+#overview .product-day.future b{color:#90a2ad;opacity:1;background:#ffffff05}
+#week .month-dots button.period-day{background:#ffffff08;color:#9fb6bf;min-height:25px;border-radius:7px}
+#week .month-dots button.period-day.done{background:#26505b;color:#b7f7ff}
+#week .month-dots button.period-day.today{outline:1px solid #93eeff}
+#week #month-switch{padding:6px 10px;margin:-6px 0;background:#72e8ff0a;border:1px solid #74d9fa47;border-radius:10px;color:#a0eaff;letter-spacing:0;font-size:12px}
+#week .period-day small{font-size:11px}
+#week .period-highlight h3::first-letter{text-transform:uppercase}
+#training .training-view-tabs{padding:4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:16px;width:min(100%,360px);background:#101b24;border-color:#263845}
+#training .training-view-tabs button{min-width:0;border-radius:12px;min-height:42px}
+#training .training-view-tabs button.active{color:#19260f;background:#cafd90;box-shadow:none}
+#training .endurance-week-nav button{display:grid;grid-template-rows:17px 28px 25px 16px 18px;align-items:center;align-content:center;gap:5px;min-height:142px;padding:10px 2px}
+#training .endurance-week-nav button[aria-current=date]:not([aria-pressed=true]){outline:1px solid #c9fc8e;outline-offset:2px}
+#training .endurance-week-nav button.lift,#training .endurance-focus.lift{background:linear-gradient(125deg,#18334b,#101f2c);border-color:#31648d;color:#b7dfff}
+#training .endurance-week-nav button.lift[aria-pressed=true]{background:#8acfff;color:#0b2333}
+#training .endurance-week-nav button small{display:flex;justify-content:center;gap:1px}
+#training .endurance-week-nav button small svg{width:22px;height:22px}
+#training .endurance-week-nav button .tile-meta{letter-spacing:0;font-size:10px;font-weight:500;line-height:1.1;color:inherit;opacity:.92}
+#training .endurance-week-nav button .tile-meta.has-lift{background:#ffffff16;border-radius:7px;padding:3px 4px}
+#training .endurance-week-nav button i{position:absolute;top:7px;right:6px;border-radius:50%;background:#c7fa84;color:#123019;font:700 11px/17px system-ui;width:17px}
+#training .endurance-focus .session-sport-label{font-size:12px;text-transform:uppercase}
+#training .session-sport-label button{letter-spacing:0;color:#d2ffab;background:#c6ff8b0d;border:1px solid #b9fb7947;font-size:13px;min-height:40px;padding:8px 14px;border-radius:12px}
+#training .endurance-legacy:empty{display:none}
+#training .endurance-focus header h2{line-height:1.16;text-wrap:balance}
+#training .workout-phase{box-shadow:inset 0 1px #ffffff07}
+#training .day-section-title{opacity:.92}
+#project .project-week-card{box-shadow:inset 0 1px 0 #ffffff08}
+#project .week-ribbon span{border-radius:10px}
+#project .week-ribbon .logged-day{box-shadow:none}
+#activities .activity-summary-cell{background:linear-gradient(135deg,color-mix(in srgb,var(--session,#79e4f6) 10%,#101d27),#101d27)}
+#activities .activity-item{background:linear-gradient(105deg,color-mix(in srgb,var(--session) 6%,#101b25),#101b25 60%);border-radius:19px}
+#activities .activity-month{letter-spacing:-.03em}
+#activities .metric-tile{background:linear-gradient(145deg,#172936,#101a24)}
+#activities .metric-value{font-variant-numeric:tabular-nums}
+#fitness .fm-week,#heart #zoneCard,#add .add-source-card{background:radial-gradient(ellipse at 95% 0%,color-mix(in srgb,var(--page-tone) 7%,transparent),transparent 55%),#111f29}
+#predictions .forecast-hero,#records .pr-medal{box-shadow:inset 0 1px #ffffff0f,0 12px 30px #0002}
+#heart .zRow{border-radius:12px}
+#add .strava-actions{flex-wrap:wrap}
+#add .strava-actions button{white-space:normal;min-height:44px}
+@media(max-width:980px){
+ .sync-link small,.quick-open kbd,.quick-open span{display:none}
+ #training .endurance-week-nav button i{top:3px;right:3px;width:13px;font-size:9px;line-height:13px}
+ #training .endurance-week-nav button .tile-meta{font-size:9px}
+}
+@media(max-width:680px){
+ .main .topbar{gap:4px}.main .top-right{gap:5px}
+ .main .crumb{font-size:0}.main #crumb{font-size:13px}
+ .topbar .quick-open,.topbar .sync-link{padding:0 9px;font-size:12px;gap:6px}
+ .topbar .quick-open{width:40px}
+ .page .product-intro{display:flex;flex-direction:row;align-items:end;gap:10px}
+ #overview .product-intro #product-date{max-width:44%;font-size:12px;text-align:right}
+ .page .product-intro h1,.page .greeting h1,#records .fm-head h1{font-size:30px!important}
+ .page .product-intro,.page .greeting{margin-bottom:18px}
+ .shell .mobile-dock{background:#0b151df7;backdrop-filter:blur(18px);border-top:1px solid #31444f}
+ .shell .mobile-dock button.active{background:#c8fa8712;color:#c8fa87}
+ .shell .mobile-more-panel{left:10px;width:auto;grid-template-columns:1fr 1fr;padding:12px;gap:6px;border-radius:22px;background:#10212efc;border:1px solid #304554;max-height:70dvh;overflow:auto}
+ .shell .mobile-more-panel button{background:#ffffff05;gap:8px;font-size:13px;padding:10px 7px;min-height:55px}
+ .mobile-more-panel button .ico{flex-shrink:0}
+ #training .endurance-week-nav{gap:4px}
+ #training .endurance-week-nav button{min-height:108px;grid-template-rows:16px 23px 20px 13px;gap:4px;padding:5px 0;border-radius:13px}
+ #training .endurance-week-nav button small svg{width:17px;height:17px}
+ #training .endurance-week-nav button em{display:none}
+ #training .endurance-week-nav button .tile-meta{font-size:9px;white-space:normal}
+ #training .endurance-week-nav button .has-lift{font-size:0;padding:2px}
+ #training .endurance-week-nav .has-lift:after{content:attr(data-short);font-size:9px;font-weight:700}
+ #training .endurance-week-nav button i{top:-5px;right:-2px}
+}
+#training .endurance-week-nav button i.partial{background:#ffdf92}
+#week .month-dots{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+#week .month-dots>small{font-size:10px;color:#99b2bf}
+#week .period-highlight.week-highlight{display:flex;flex-direction:column}
+#week #week-metrics{flex:1;align-content:space-between}
+#recent-unrated{border:1px solid #6be2d542;background:#6be2d510;border-radius:14px;color:#9beede;min-height:44px;padding:10px 15px;font-size:13px;font-weight:600}
+#recent-unrated[aria-pressed=true]{background:#86e1d7;color:#102334}
+#recent-unrated[hidden],#activities:has(#activity-detail-view:not([style*="none"])) #recent-unrated{display:none}

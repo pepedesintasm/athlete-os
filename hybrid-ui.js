@@ -26,7 +26,7 @@ function renderHybridHub(ctx){
  const action=el('section',null,'project-next-step');action.append(el('span','TU SIGUIENTE PASO','hybrid-kicker'),el('h3',nextPlan?nextPlan.title:'Recupera y prepara la siguiente sesión'),el('p',nextPlan?nextPlan.day+' · '+(nextPlan.duration||'Abre la sesión para ver los bloques'):'El plan se revisa con las actividades que vayas registrando.'));
  const go=el('button','Ver mi plan →');go.type='button';go.onclick=()=>{navTo('training');document.getElementById('training-view-plan')?.click()};if(nextPlan){action.classList.add(enduranceDiscipline(nextPlan));const preview=el('div',null,'next-workout-preview');preview.innerHTML=enduranceChart(nextPlan);action.append(preview);}action.append(go);hub.append(action);
  if(active){
-  const path=el('section',null,'project-journey');path.append(el('div','TU RECORRIDO','hybrid-kicker'),el('h3','Semanas conectadas contigo'));
+  const path=el('section',null,'project-journey');path.append(el('div','TU RECORRIDO','hybrid-kicker'),el('h3','Camino a la salida'));
   const phases=el('div',null,'project-phase-track');for(const [code,label]of [['base','Base'],['specific','Transiciones'],['taper','Afinar'],['race','Duatlón']])phases.append(el('span',label,server?.program_phase===code?'active':''));path.append(phases);
   const content=el('div',null,'project-week-list');content.textContent='Preparando tu recorrido…';content.setAttribute('aria-live','polite');path.append(content);hub.append(path);
   const labels={Run:'🏃 Carrera',Ride:'🚴 Bici','Weight Training':'🏋️ Fuerza',Workout:'Actividad'};
@@ -53,7 +53,7 @@ function renderHybridHub(ctx){
    const strip=el('div',null,'week-ribbon');for(const entry of Object.values(week.plans)){const mark=el('span',entry.day.slice(0,3),enduranceDiscipline(entry));mark.title=entry.title;if(past&&entry.actual?.length)mark.title+=' · Actividad registrada';
     mark.setAttribute('aria-label',entry.day+' · '+mark.title);
     strip.append(mark)}sum.append(strip);d.append(sum);const mix=el('div',null,'project-week-mix');for(const [sport,icon]of [['Run','🏃'],['Ride','🚴']])mix.append(el('span',icon+' '+Object.values(week.plans).filter(p=>p.sports?.includes(sport)).length+' sesiones'));d.append(mix);
-   const explanation=ev.status==='future'?(week.basis?.adaptation_reason||'Se ajustará con tus próximos registros.'):ev.status==='past'?'Semana cerrada · plan y registros finales.':'Plan de referencia de esta semana. Tus ajustes diarios están en Entrenamiento.';if(ev.status!=='current')d.append(el('p',explanation));
+   const explanation=ev.status==='future'?(week.basis?.adaptation_reason||'Se ajustará con tus próximos registros.'):ev.status==='past'?'Semana cerrada · plan y registros finales.':'Sincronizado con Entrenamiento.';if(ev.status!=='current')d.append(el('p',explanation));
    const daysGrid=el('div',null,'hybrid-preview-days');d.open=false;for(const raw of Object.values(week.plans)){const p=enduranceOnlyPlan(raw);const day=el('details',null,'project-session '+enduranceDiscipline(p));const row=el('summary');row.append(el('b',p.day.slice(0,3)+' '+Number(p.key.slice(-2))),el('span',p.title),el('small',(p.duration||'')+(ev.status==='past'?' · '+(statuses[p.evidence_status]||'Sin registro'):'')));day.append(row);const preview=el('div',null,'project-chart-preview');preview.innerHTML=enduranceChart(p)||'<div class="project-rest-preview">'+(enduranceDiscipline(p)==='race'?'🏁 4 · 20 · 4 km':p.groups?.length?'Ver bloques':'☾')+'</div>';row.append(preview);
     if(ev.status==='past'&&p.actual?.length)day.append(el('p','Registrado: '+p.actual.map(a=>labels[a.sport]||a.sport).join(' + '),'project-recorded'));
     if(p.manual)day.append(el('small','Ajustado por ti · se conserva'));
@@ -254,6 +254,29 @@ function workoutPhaseCards(segments){
  }).join('')+'</div>';
 }
 if(typeof module!=='undefined')Object.assign(module.exports,{strengthStatus,workoutPhases});
+function sessionKind(plan,lift){
+ const base=enduranceDiscipline(plan);
+ return base==='rest' && !plan.unavailable && !plan.segments?.length && !plan.groups?.length &&
+  (lift.state==='done'||lift.state==='planned')?'lift':base;
+}
+if(typeof module!=='undefined')module.exports.sessionKind=sessionKind;
+
+function trainingDayTile(plan,lift,actual,today,selected,esc){
+ const kind=sessionKind(plan,lift),labels={run:'Carrera',ride:'Bici',brick:'Bici + carrera',rest:'Descanso',lift:'Fuerza',race:'Duatlón'};
+ const names={run:'Run',ride:'Ride',lift:'Weight Training'};
+ const icon=kind==='rest'?'<svg viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>':
+  kind==='brick'?sportIcons.Ride+sportIcons.Run:kind==='race'?'🏁':sportIcons[names[kind]];
+ const active=actual.length>0,force=kind==='lift';
+ const aligned=force?lift.recorded:plan.sports?.length&&plan.sports.every(s=>actual.some(a=>a.sport===s));
+ const text=kind==='rest'&&plan.title==='Ensayo de transición'?'Técnica':labels[kind];
+ const title=force?lift.muscle||text:plan.title;
+ const mins=(plan.segments||[]).reduce((n,x)=>n+(Number(x.minutes)||0),0);
+ const caption=lift.state?(force?'':'Fuerza · ')+lift.label:mins?Math.round(mins)+' min':active?'Registrada':'';
+ return `<button type="button" class="${kind}" data-day="${plan.key}" aria-pressed="${selected}" ${plan.key===today?'aria-current="date"':''} title="${esc(title)}" aria-label="${esc([plan.day,title,caption,active?actual.length+' registradas':''].filter(Boolean).join(' · '))}">
+  <span>${esc(plan.day.slice(0,3))}</span><b>${Number(plan.key.slice(-2))}</b><small aria-hidden="true">${icon}</small><em>${text}</em>
+  <span class="tile-meta ${lift.state?'has-lift':''}" data-short="${lift.state==='done'?'GYM ✓':lift.state==='skipped'?'GYM ×':'GYM'}">${esc(caption)}</span>${active?(aligned?'<i aria-hidden="true">✓</i>':'<i aria-hidden="true" class="partial">•</i>'):''}</button>`;
+}
+
 function renderEnduranceStudio(host,plans,activities,today){
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  plans=plans.map(p=>enduranceOnlyPlan(p.completedPrescription?{...p.completedPrescription,completion:p.completion}:p));
@@ -272,6 +295,13 @@ function renderEnduranceStudio(host,plans,activities,today){
  host.dataset.selectedDay=current.key;
  const actual=activities.filter(a=>String(a.date).slice(0,10)===current.key),past=current.key<today,review=notes['plan:'+current.key],strength=notes['strength:'+current.key];
  const due=plans.filter(p=>p.key<=today&&!notes['plan:'+p.key]?.reviewed&&(activities.some(a=>String(a.date).slice(0,10)===p.key)||(p.key<today&&p.sports?.length)));
+ const liftState=strengthStatus(current.key,notes,activities),kind=sessionKind(current,liftState),onlyLift=kind==='lift';
+ const label={run:'Carrera',ride:'Ciclismo',brick:'Bici + carrera',race:'Competición',rest:'Recuperación',lift:'Fuerza'}[kind];
+ const trainDays=plans.map(p=>trainingDayTile(p,strengthStatus(p.key,notes,activities),activities.filter(a=>String(a.date).slice(0,10)===p.key),today,current.key===p.key,esc)).join('');
+ const liftMins=Math.round(actual.filter(a=>a.sport==='Weight Training').reduce((n,a)=>n+(Number(a.moving_s)||Number(a.elapsed_s)||0),0)/60);
+ const headline=onlyLift?liftState.muscle||'Fuerza':current.title;
+ const duration=onlyLift?(liftMins?liftMins+' min':liftState.label):current.duration||'Libre';
+ const dayDetail=onlyLift?'Sin carrera ni bici programadas.':current.purpose;
  host.innerHTML=`<style>#training .endurance-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}#training .endurance-actions [data-review]{grid-column:auto!important}
  #training #training-week-summary,#training .training-greeting p{display:none!important}
  #training.active{gap:14px}
@@ -286,9 +316,9 @@ function renderEnduranceStudio(host,plans,activities,today){
  #training .weekly-lift:hover{border-color:#95cffc}
  #training .weekly-lift b{border-radius:8px;background:#a5dbff20;padding:2px 6px}
  @media(max-width:620px){#training .training-week-head>div:first-child{flex-basis:100%}#training .weekly-lift{flex:1}#training .weekly-lift,#training .training-jump-today{padding:9px;font-size:12px}}
- </style><div class="endurance-week-nav" role="group" aria-label="Días de entrenamiento">${plans.map(p=>`<button class="${enduranceDiscipline(p)}" data-day="${p.key}" aria-pressed="${p.key===current.key}"><span>${esc(p.day.slice(0,3))}</span><b>${Number(p.key.slice(-2))}</b><small>${enduranceDiscipline(p)==='race'?'🏁':enduranceDiscipline(p)==='brick'?'🚴 🏃':(p.sports||[]).includes('Run')?'🏃':(p.sports||[]).includes('Ride')?'🚴':'☾'}</small><em>${enduranceDiscipline(p)==='race'?'Duatlón':enduranceDiscipline(p)==='brick'?'Bici + carrera':enduranceDiscipline(p)==='run'?'Carrera':enduranceDiscipline(p)==='ride'?'Bici':p.title==='Ensayo de transición'?'Técnica':'Recuperar'}</em>${strengthStatus(p.key,notes,activities).state?`<span class="day-strength">🏋️ ${strengthStatus(p.key,notes,activities).label}</span>`:''}</button>`).join('')}</div>${due.length?`<button class="endurance-review-prompt" data-pending>¿Cómo fue ${esc(due[0].day.toLowerCase())}? <span>${due.length} ${due.length===1?'revisión':'revisiones'} pendiente${due.length===1?'':'s'} →</span></button>`:''}<article class="endurance-focus ${enduranceDiscipline(current)}"><div class="session-sport-label">${enduranceDiscipline(current)==="race"?"🏁 COMPETICIÓN":enduranceDiscipline(current)==="brick"?"🚴 + 🏃 COMBINADO":enduranceDiscipline(current)==="run"?"🏃 CARRERA":enduranceDiscipline(current)==="ride"?"🚴 CICLISMO":"☾ RECUPERACIÓN"}<span>DUATLÓN SPRINT</span></div><header><div><small>${esc(current.day)} · ${current.completion==='skipped'?'NO REALIZADO':current.completion?'COMPLETADO / REVISADO':past?'PLAN PREVISTO':current.key===today?'HOY':'PRÓXIMA SESIÓN'}</small><h2>${esc(current.title)}</h2></div><strong>${esc(current.duration||'Libre')}</strong></header><h3 class="day-section-title">01 · Tu entrenamiento</h3>${enduranceChart(current)}${current.segments?.length?workoutPhaseCards(current.segments):`<div class="endurance-legacy">${(current.groups||[]).map(g=>`<details><summary>${esc(g.title)}</summary>${g.items.map(x=>`<p><b>${esc(x[0])}</b> ${esc(x[1])}</p>`).join('')}</details>`).join('')||'<p>Espacio para recuperar.</p>'}</div>`}<p class="endurance-observation">${esc(current.purpose)}</p>${current.adaptation?`<small>${esc(current.adaptation)}</small>`:''}<section class="day-adjustments"><h3 class="day-section-title">02 · Ajusta tu día</h3><div class="endurance-actions"><button data-edit><span aria-hidden="true">↔</span>Editar o mover</button><button data-review><span aria-hidden="true">◉</span>Sensaciones y revisión</button></div></section><section class="day-record"><h3 class="day-section-title">03 · Tu actividad y tu fuerza</h3><div class="day-activity-grid">${actual.filter(a=>a.sport!=='Weight Training').map(a=>`<div class="day-activity ${a.sport==='Weight Training'?'strength':a.sport==='Ride'?'ride':'run'}"><span>${a.sport==='Weight Training'?'🏋️':a.sport==='Ride'?'🚴':'🏃'}</span><div><b>${esc(a.name||a.sport)}</b><small>Actividad registrada</small></div><strong>${Math.round((a.moving_s||0)/60)} min</strong></div>`).join('')}${strengthRecordCard(current.key,notes,activities)}</div>${!actual.length&&!strengthStatus(current.key,notes,activities).state?'<p class="day-empty">Todavía no hay actividades registradas para este día.</p>':''}${feedbackCard(current,actual,review&&actual.length?{...review,effort:actual.length===1?effectiveFitnessNotes(actual,notes)[activityNoteKey(actual[0])]?.effort:null}:review,esc)}</section></article>${false?'<button class="endurance-proposal" data-proposal>Ver tu propuesta del sábado · 5 × 3 min →</button>':''}`;
+ </style><div class="endurance-week-nav" role="group" aria-label="Días de entrenamiento">${trainDays}</div>${due.length?`<button class="endurance-review-prompt" data-pending>¿Cómo fue ${esc(due[0].day.toLowerCase())}? <span>${due.length} ${due.length===1?'revisión':'revisiones'} pendiente${due.length===1?'':'s'} →</span></button>`:''}<article class="endurance-focus ${kind}"><div class="session-sport-label">${label}<span>${actual.length?`<button type="button" data-open-day="${current.key}">Ver ${actual.length===1?'actividad':actual.length+' actividades'} ↗</button>`:'Duatlón Sprint'}</span></div><header><div><small>${esc(current.day)} · ${current.completion==='skipped'?'NO REALIZADO':current.completion?'COMPLETADO / REVISADO':past?'PLAN PREVISTO':current.key===today?'HOY':'PRÓXIMA SESIÓN'}</small><h2>${esc(headline)}</h2></div><strong>${esc(duration)}</strong></header>${enduranceChart(current)}${current.segments?.length?workoutPhaseCards(current.segments):`<div class="endurance-legacy">${(current.groups||[]).map(g=>`<details><summary>${esc(g.title)}</summary>${g.items.map(x=>`<p><b>${esc(x[0])}</b> ${esc(x[1])}</p>`).join('')}</details>`).join('')||''}</div>`}<p class="endurance-observation">${esc(dayDetail)}</p>${!onlyLift&&current.adaptation?`<small>${esc(current.adaptation)}</small>`:''}<section class="day-adjustments"><h3 class="day-section-title">Ajusta tu día</h3><div class="endurance-actions"><button data-edit><span aria-hidden="true">↔</span>Editar o mover</button><button data-review><span aria-hidden="true">◉</span>Sensaciones y revisión</button></div></section><section class="day-record"><h3 class="day-section-title">Registro del día</h3><div class="day-activity-grid">${actual.filter(a=>a.sport!=='Weight Training').map(a=>`<div class="day-activity ${a.sport==='Weight Training'?'strength':a.sport==='Ride'?'ride':'run'}"><span>${a.sport==='Weight Training'?'🏋️':a.sport==='Ride'?'🚴':'🏃'}</span><div><b>${esc(a.name||a.sport)}</b><small>Actividad registrada</small></div><strong>${Math.round((a.moving_s||0)/60)} min</strong></div>`).join('')}${strengthRecordCard(current.key,notes,activities)}</div>${!actual.length&&!strengthStatus(current.key,notes,activities).state?'<p class="day-empty">Todavía no hay actividades registradas para este día.</p>':''}${feedbackCard(current,actual,review&&actual.length?{...review,effort:actual.length===1?effectiveFitnessNotes(actual,notes)[activityNoteKey(actual[0])]?.effort:null}:review,esc)}</section></article>${false?'<button class="endurance-proposal" data-proposal>Ver tu propuesta del sábado · 5 × 3 min →</button>':''}`;
 
- host.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{current=plans.find(p=>p.key===b.dataset.day);draw()});
+ host.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{current=plans.find(p=>p.key===b.dataset.day);draw();host.querySelector('[aria-pressed="true"][data-day]')?.focus({preventScroll:true})});
  if(header){
   let lift=header.querySelector('[data-strength]');
   if(!lift){

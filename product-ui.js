@@ -122,7 +122,7 @@
     el('product-week-copy').textContent = week.length ? `${week.length} ${week.length===1?'sesión':'sesiones'} · ${minutes>=60?Math.floor(minutes/60)+' h ':''}${minutes%60} min` : 'Sin sesiones esta semana';
     el('product-week-days').innerHTML = ['L','M','X','J','V','S','D'].map((label,i)=>{
       const d=new Date(monday);d.setDate(d.getDate()+i);const key=dayKey(d),count=week.filter(a=>dateOf(a)===key).length;
-      return `<span class="product-day ${count?'trained':''} ${key===today?'current':''} ${key>today?'future':''}" title="${esc(d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric'}))}: ${count} sesiones"><span>${label}</span><b>${count?'✓':d.getDate()}</b></span>`;
+      return `<button type="button" data-open-day="${key}" aria-label="${key} · ${count} sesiones" class="product-day ${count?'trained':''} ${key===today?'current':''} ${key>today?'future':''}" title="${esc(d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric'}))}: ${count} sesiones"><span>${label}</span><b>${count?'✓':d.getDate()}</b></button>`;
     }).join('');
     const sports=[['Run','Carrera','km'],['Weight Training','Fuerza','sesiones'],['Ride','Bici','km']];
     el('product-week-sports').innerHTML=sports.map(([sport,label,unit])=>{
@@ -150,6 +150,7 @@
     const names={overview:'Inicio',training:'Tu plan',activities:'Actividades',fitness:'Estado de forma',week:'Tu semana',predictions:'Predicciones',heart:'Zonas',add:'Añadir actividad'};
     if(names[page])el('crumb').textContent=names[page];
     if(page==='overview')renderProductHome();
+    if(page==='week')window.renderPeriodCards();
     if(page==='fitness')document.querySelectorAll('[data-page="fitness"]').forEach(b=>b.classList.add('active'));
   };
   document.addEventListener('click',event=>{
@@ -302,8 +303,8 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
   const dateLabel=target?target.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'}):'';
   host.innerHTML=`<article class="milestone-card streak-spotlight"><div class="streak-top"><small>RACHA SEMANAL</small><span class="streak-flame" aria-hidden="true">🔥</span></div><div class="streak-number">${m.streak}<span>semanas<br>en movimiento</span></div><div class="streak-trail" aria-hidden="true">${Array.from({length:12},(_,i)=>`<i class="${i<Math.min(12,m.streak)?'lit':''}"></i>`).join('')}</div><p>${m.activeThisWeek?'✓ Esta semana ya suma':'Tu próxima sesión mantiene la racha'}</p><details><summary>Cómo se calcula</summary><p>Una actividad por semana, de lunes a domingo. La semana actual no corta la racha mientras esté abierta. ${m.verified?'Calendario contrastado con Strava.':'Calculada con las actividades cargadas; pendiente de contrastar con Strava.'}</p></details></article>${race&&target?`<article class="milestone-card race-goal"><div class="goal-heading"><small>PRÓXIMA META</small><span>⚑</span></div><h2>${esc(race.name||'Tu próximo objetivo')}</h2><div class="goal-countdown"><strong>${days}</strong><span>${days?'días para competir':'Es el día'}</span></div><div class="goal-disciplines"><span>🏃 Carrera</span><i>→</i><span>🚴 Bici</span><i>→</i><span>🏃 Carrera</span></div><div class="goal-footer"><time datetime="${esc(race.date)}">${esc(dateLabel)}</time><button data-product-goto="training">Ver mi plan ↗</button></div></article>`:''}`;
   const globe=document.querySelector('.global-journey-card');
-  if(globe){host.before(globe);globe.classList.add('home-globe');globe.querySelector('h2').innerHTML='Tu vuelta al mundo';globe.querySelector('.globe-header h3').textContent='Tu mundo en movimiento';renderGlobalJourney();requestAnimationFrame(()=>{enableWorldGlobe();safelyDrawWorldGlobe()});}
-  const intro=root.querySelector('.product-intro h1');if(intro)intro.textContent='Tu actividad de un vistazo';
+  if(globe){host.after(globe);globe.classList.add('home-globe');globe.querySelector('h2').innerHTML='Tu vuelta al mundo';globe.querySelector('.globe-header h3').textContent='Tu mundo en movimiento';renderGlobalJourney();requestAnimationFrame(()=>{enableWorldGlobe();safelyDrawWorldGlobe()});}
+  const intro=root.querySelector('.product-intro h1');if(intro)intro.textContent='Tu día';
   reconcileWeeks();
  }
 
@@ -388,14 +389,18 @@ if(typeof module!=='undefined')module.exports={athletePerformanceModel};
  window.renderPeriodCards=function(){
   original();
   const now=new Date(),key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,start=new Date(now);start.setHours(0,0,0,0);start.setDate(start.getDate()-(start.getDay()+6)%7);
-  const today=key(now),monthStart=new Date(now.getFullYear(),now.getMonth()-1,1),monthEnd=new Date(now.getFullYear(),now.getMonth(),1),rows=DATA.activities.filter(a=>a.date&&a.date.slice(0,10)<=today);
-  const blocks=[['week',rows.filter(a=>a.date.slice(0,10)>=key(start)),start,7],['month',rows.filter(a=>a.date.slice(0,10)>=key(monthStart)&&a.date.slice(0,10)<key(monthEnd)),monthStart,new Date(now.getFullYear(),now.getMonth(),0).getDate()]];
+  const change=document.getElementById('month-switch'),previous=change.dataset.previous==='1';
+  change.textContent=previous?'Mes actual →':'← Mes anterior';
+  change.onclick=()=>{change.dataset.previous=previous?'0':'1';window.renderPeriodCards()};
+  const today=key(now),monthStart=new Date(now.getFullYear(),now.getMonth()-Number(previous),1),monthEnd=new Date(now.getFullYear(),now.getMonth()+1-Number(previous),1),rows=DATA.activities.filter(a=>a.date&&a.date.slice(0,10)<=today);
+  const blocks=[['week',rows.filter(a=>a.date.slice(0,10)>=key(start)),start,7],['month',rows.filter(a=>a.date.slice(0,10)>=key(monthStart)&&a.date.slice(0,10)<key(monthEnd)),monthStart,new Date(monthEnd-1).getDate()]];
   for(const [id,activities,begin,days] of blocks){
    const card=document.getElementById(id+'-metrics').closest('article');card.classList.add('period-highlight',id+'-highlight');
    const active=new Set(activities.map(a=>a.date.slice(0,10))),seconds=activities.reduce((n,a)=>n+(Number(a.moving_s)||Number(a.elapsed_s)||0),0),minutes=Math.round(seconds/60);
    document.getElementById(id+'-title').textContent=id==='week'?'Esta semana':begin.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
-   document.getElementById(id+'-caption').textContent=id==='week'?`Desde el ${begin.toLocaleDateString('es-ES',{day:'numeric',month:'short'})} · semana en curso`:'Del 1 al '+days;
-   const cells=Array.from({length:days},(_,i)=>{const d=new Date(begin);d.setDate(d.getDate()+i);const k=key(d),count=activities.filter(a=>a.date.slice(0,10)===k).length;return `<span class="period-day ${count?'done':''} ${k===today?'today':''}" title="${k}: ${count} sesiones"><small>${id==='week'?['L','M','X','J','V','S','D'][i]:i+1}</small>${id==='week'?`<b>${count?'✓':'·'}</b>`:''}</span>`}).join('');
+   document.getElementById(id+'-caption').textContent=id==='week'?`Desde el ${begin.toLocaleDateString('es-ES',{day:'numeric',month:'short'})} · semana en curso`:previous?'Mes completo':'En curso · hasta el '+now.getDate();
+   const prefix=id==='month'?['L','M','X','J','V','S','D'].map(d=>'<small>'+d+'</small>').join('')+'<span></span>'.repeat((begin.getDay()+6)%7):'';
+   const cells=prefix+Array.from({length:days},(_,i)=>{const d=new Date(begin);d.setDate(d.getDate()+i);const k=key(d),count=activities.filter(a=>a.date.slice(0,10)===k).length;return `<button type="button" data-open-day="${k}" aria-label="${k} · ${count} sesiones" class="period-day ${count?'done':''} ${k===today?'today':''}" title="${k}: ${count} sesiones"><small>${id==='week'?['L','M','X','J','V','S','D'][i]:i+1}</small>${id==='week'?`<b>${count?'✓':'·'}</b>`:''}</button>`}).join('');
    const sports=[['Run','🏃','Carrera'],['Ride','🚴','Bici'],['Weight Training','🏋️','Fuerza']].map(([sport,icon,label])=>{const a=activities.filter(x=>x.sport===sport),value=sport==='Weight Training'?`${a.length} sesiones`:`${new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(a.reduce((n,x)=>n+(Number(x.distance_km)||0),0))} km`;return `<div><span>${label}</span><strong>${value}</strong></div>`}).join('');
    document.getElementById(id+'-metrics').innerHTML=`<div class="period-hero-number"><strong>${active.size}</strong><span>días en<br>movimiento <small>de ${days}</small></span><i class="active-ring" style="--progress:${active.size/days*100}%" aria-hidden="true"></i></div><div class="period-calendar ${id==='month'?'month-dots':''}" aria-label="Días con actividad">${cells}</div><div class="period-total"><span><b>${activities.length}</b> sesiones</span><span><b>${Math.floor(minutes/60)} h ${minutes%60} min</b> entrenados</span></div><div class="period-sport-strip">${sports}</div>`;
   }
@@ -1194,3 +1199,119 @@ async function reviewRideMarks(distances,report){
   return added+' recuperadas · '+existing+' ya revisadas · '+missing+' sin parciales válidos · '+overlap+' solapadas · '+(rest.length-overlap)+' sin coincidencia única '+rest.filter(a=>!pairs.some(p=>overlappingRide(a,p.a))).map(a=>a.date.slice(0,10)).join(', ')+' · '+source.length+' actividades, sin cambios de identificadores.';
  }finally{rideReviewRunning=false}
 }
+
+// This pass only fills gaps on a unique existing Strava ID. Never change note keys or create rows.
+function patchStravaMetrics(saved,incoming,activeIds){
+ const unique=rows=>{
+  const byId=new Map();
+  for(const a of rows){
+   const id=String(a.strava_id||'');
+   if(id)byId.set(id,byId.has(id)?null:a);
+  }
+  return byId;
+ };
+ const source=unique(incoming),local=unique(saved);
+ let fields=0,count=0,matched=0;
+ const metrics=['avg_hr','max_hr','avg_speed_mps','avg_pace_min_km','avg_cadence','avg_power_w','calories','elevation_m','elapsed_s'];
+ for(const [id,row] of local){
+  const fresh=source.get(id);
+  if(!activeIds.has(id)||!fresh||!row||row.source!=='Strava'||row.sport!==fresh.sport||
+     !row.date||row.date.slice(0,10)!==fresh.date?.slice(0,10))continue;
+  matched++;
+  const before=fields;
+  for(const key of metrics){
+   const v=fresh[key];
+   if(!(Number(row[key])>0)&&Number.isFinite(v)&&v>0){row[key]=v;fields++}
+  }
+  if(!row.summary_polyline&&fresh.summary_polyline&&!row.route?.length){
+   row.summary_polyline=fresh.summary_polyline;fields++;
+  }
+  if(fields>before)count++;
+ }
+ return {fields,count,matched};
+}
+async function fillStravaHistory(){
+ const response=await fetch('/api/strava/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({after:0})});
+ const data=await response.json();
+ if(!response.ok||!Array.isArray(data.activities))throw Error(data.error||'No se pudo leer Strava.');
+ const rows=readSavedActivities();
+ const result=patchStravaMetrics(rows,data.activities,new Set(DATA.activities.map(a=>String(a.strava_id||''))));
+ if(result.count){
+  localStorage.setItem('athleteLocalActivitiesV1',JSON.stringify(rows));
+  await window.flushAthleteStateSync();
+ }
+ return result;
+}
+if(typeof module!=='undefined')module.exports.patchStravaMetrics=patchStravaMetrics;
+
+if(typeof document!=='undefined') (function navigation(){
+ const dialog=document.getElementById('quick-find');
+ if(!dialog)return;
+ const field=dialog.querySelector('input'),list=dialog.querySelector('.find-results');
+ const fold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const links=[...document.querySelectorAll('.sidebar .nav button[data-page]:not([data-page="nutrition"])')];
+ const aliases={add:'strava sincronizar importar',training:'hoy plan coach fuerza',overview:'inicio año calendario',project:'duatlón carrera race center',heart:'frecuencia pulso ritmos'};
+ function results(){
+  list.replaceChildren();
+  const q=fold(field.value.trim()),match=s=>q.split(/\s+/).every(w=>fold(s).includes(w));
+  function option(name,meta,icon,go){
+   const button=document.createElement('button'),label=document.createElement('span'),hint=document.createElement('small');
+   button.type='button';button.innerHTML=icon;label.textContent=name;hint.textContent=meta;button.append(label,hint);
+   button.onclick=()=>{dialog.close();go()};list.append(button);
+  }
+  for(const link of links){
+   const id=link.dataset.page;
+   if(!q&&!['training','activities','add'].includes(id))continue;
+   if(match(link.textContent+' '+(aliases[id]||'')))option(link.textContent.trim(),'↗',link.querySelector('.ico').outerHTML,()=>link.click());
+  }
+  const heading=document.createElement('h3');heading.textContent=q?'Actividades':'Últimas actividades';
+  const hits=[];
+  for(const row of DATA.activities){
+   const date=String(row.date||'').slice(0,10),title=activityDisplayName(row);
+   if(!match([date,title,row.description,sportName(row.sport),row.sport].join(' ')))continue;
+   hits.push({row,title,date});if(hits.length===(q?20:5))break;
+  }
+  if(hits.length)list.append(heading);
+  for(const {row,title,date} of hits){
+   option(row.description||title,date.split('-').reverse().join('/'),'<span class="ico" style="color:'+sportColor(row.sport)+'">'+(sportIcons[row.sport]||sportIcons.Workout||'')+'</span>',()=>{
+    navTo('activities');const i=DATA.activities.indexOf(row);if(i>=0)showActivity(i);
+   });
+  }
+  if(!list.children.length)list.textContent='Sin resultados. Prueba con un deporte o una fecha.';
+  list.scrollTop=0;
+ }
+ function show(){field.value='';results();dialog.showModal();field.focus()}
+ document.querySelector('.quick-open').onclick=show;
+ dialog.querySelector('button').onclick=()=>dialog.close();
+ dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+ field.oninput=results;
+ document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&document.body.classList.contains('authenticated')&&!document.querySelector('dialog[open]')){
+   e.preventDefault();show();
+  }
+ });
+ dialog.onkeydown=e=>{
+  const opts=[...list.querySelectorAll('button')],i=opts.indexOf(document.activeElement);
+  if(e.key==='Enter'&&e.target===field){e.preventDefault();opts[0]?.click()}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();(e.key==='ArrowUp'?(opts[i-1]||field):(opts[i+1]||field)).focus();
+  }
+ };
+ document.addEventListener('click',e=>{
+  const day=e.target.closest('[data-open-day]');
+  if(day)openCalendarDay(day.dataset.openDay,day.closest('.page').id);
+ });
+ window.paintSyncStamp=()=>{
+  const stamp=document.getElementById('sync-stamp');
+  let rec;try{rec=JSON.parse(localStorage.getItem('athleteStravaSyncLogV1'))}catch{}
+  const d=new Date(rec?.at);
+  const label=rec?.ok&&Number.isFinite(+d)?d.toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):rec?'Revisar':'Conectar';
+  stamp.textContent=label;stamp.parentElement.dataset.state=rec?.ok?'ok':rec?'error':'';
+  stamp.parentElement.title='Strava · '+label+' · Abrir sincronización';
+ };
+ for(const button of document.querySelectorAll('.mobile-more-panel button')){
+  const link=links.find(b=>b.dataset.page===button.dataset.page);
+  if(link)button.querySelector('span').replaceWith(link.querySelector('.ico').cloneNode(true));
+ }
+ if(!/Mac|iPhone|iPad/.test(navigator.platform))document.querySelector('.quick-open kbd').textContent='Ctrl K';
+})();
