@@ -50,6 +50,9 @@
       const merged = { ...this.baseline };
       for (const item of Array.isArray(entries) ? entries : []) {
         if (!isSharedKey(item.key) || (item.value !== null && typeof item.value !== 'string') || typeof item.base !== 'string') continue;
+        // Older versions journaled the last five viewed GPS streams. This is
+        // a rebuildable display cache. Never resolve a real edit this way.
+        if (item.key === 'athleteStravaStreamsV1' && item.base !== signature(this.baseline[item.key])) continue;
         if (item.value === (this.baseline[item.key] ?? null)) continue;
         if (item.base !== signature(this.baseline[item.key])) this.conflicted = true;
         this.dirty.set(item.key, { value: item.value, serial: ++this.serial, base: item.base });

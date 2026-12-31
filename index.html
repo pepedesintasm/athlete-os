@@ -997,7 +997,6 @@ if(a.source!=="Manual"&&(a.strava_id||a.date&&a.moving_s>0)&&Date.now()-(stravaS
 window.scrollTo({top:0,behavior:"smooth"})}
 const STRAVA_STREAM_CACHE_KEY="athleteStravaStreamsV1";
 function restoreCachedStravaSamples(activity){try{const summaries=readStravaActivitySummaries(),saved=summaries[activityNoteKey(activity)];if(saved){activity.strava_id=activity.strava_id||saved.strava_id;activity.summary_polyline=activity.summary_polyline||saved.summary_polyline||"";if(saved.resolved)activity.has_gps=!!saved.has_gps}const matches=JSON.parse(localStorage.getItem("athleteStravaActivityMatchesV1")||"{}");if(!activity.strava_id&&matches[activityNoteKey(activity)])activity.strava_id=matches[activityNoteKey(activity)];if(!activity.strava_id)return;const cache=JSON.parse(localStorage.getItem(STRAVA_STREAM_CACHE_KEY)||"{}");const entry=cache[String(activity.strava_id)];if(!activity.samples?.length&&Array.isArray(entry?.samples)&&entry.samples.length){activity.samples=entry.samples;activity.sample_count=entry.samples.length}if(Array.isArray(entry?.route)&&entry.route.length)activity.route=entry.route}catch{}}
-function cacheStravaSamples(activity,samples,route=[]){if(!activity.strava_id||(!samples.length&&!route.length))return;try{const cache=JSON.parse(localStorage.getItem(STRAVA_STREAM_CACHE_KEY)||"{}");cache[String(activity.strava_id)]={samples,route,saved_at:Date.now()};const recent=Object.entries(cache).sort((a,b)=>(b[1]?.saved_at||0)-(a[1]?.saved_at||0)).slice(0,5);localStorage.setItem(STRAVA_STREAM_CACHE_KEY,JSON.stringify(Object.fromEntries(recent)))}catch{}}
 function compactStreamSamples(samples,limit=3000){if(samples.length<=limit)return samples;const step=(samples.length-1)/(limit-1),reduced=[];for(let i=0;i<limit;i++)reduced.push(samples[Math.round(i*step)]);return reduced}
 function sessionSeries(a,spec){
  const key=spec.key,pts=[];
@@ -1139,7 +1138,7 @@ function fitActivityRoute(map,points,maxZoom=17){if(!points||points.length<2)ret
 function drawActivityRoute(points,container,panX,panY,zoom,color){if(!points||points.length<2)return;const data=routeGeoJSON(points),existing=activityRouteMaps.get(container);if(existing){existing._activityRouteData=data;existing._activityRoutePoints=points;existing._activityRouteColor=color||"#b8ff3b";if(existing.getSource("activity-route")){existing.getSource("activity-route").setData(data);existing.setPaintProperty("activity-route-line","line-color",existing._activityRouteColor);existing.setPaintProperty("activity-route-points","circle-color",["match",["get","kind"],"start","#f4f8f2","finish",existing._activityRouteColor,"#b8ff3b"])}return}
 getMapLibre().then(lib=>{if(activityRouteMaps.has(container)||container.dataset.route!==JSON.stringify(points))return;const map=new lib.Map({container,style:"https://tiles.openfreemap.org/styles/liberty",center:data.features[0].geometry.coordinates[Math.floor(data.features[0].geometry.coordinates.length/2)],zoom:12,minZoom:2,maxZoom:22,attributionControl:true,scrollZoom:true,dragRotate:false,pitchWithRotate:false,logoPosition:"bottom-left"});activityRouteMaps.set(container,map);map._activityRouteData=data;map._activityRoutePoints=points;map._activityRouteColor=color||"#b8ff3b";map.addControl(new lib.NavigationControl({showCompass:false,visualizePitch:false}),"top-right");map.on("load",()=>{applyNightMap(map);addActivityRouteLayers(map,map._activityRouteColor);fitActivityRoute(map,map._activityRoutePoints||points,17);map.once("idle",()=>{container.dataset.ready="1"})});map.on("error",e=>{if(!container.dataset.ready){const status=document.getElementById("activity-route-status");if(status)status.textContent="No se pudo cargar el mapa. Comprueba la conexión a internet."}})}).catch(()=>{const status=document.getElementById("activity-route-status");if(status)status.textContent="No se pudo iniciar el mapa interactivo. Comprueba la conexión a internet."})}
 function renderActivityRoute(activity,eligible){const card=document.getElementById("activity-route-card");if(!card)return;const points=Array.isArray(activity.route)?activity.route:[];if(!eligible||points.length<2){card.style.display="none";if(activity._routeLoaded||activity.source==="Manual")activity.has_gps=false;if(activity.sport==="Run"&&(activity._routeLoaded||activity.source==="Manual"))refreshActivitySportLabels(activity);return}card.style.display="block";activity.has_gps=true;if(activity.sport==="Run")refreshActivitySportLabels(activity);const container=document.getElementById("activity-route-canvas"),status=document.getElementById("activity-route-status");status.textContent=(activity._routeIsSummary?"Trazado aproximado de Strava":"Recorrido GPS")+" · "+points.length+" puntos";container.dataset.route=JSON.stringify(points);const activityKey=String(activity.strava_id||activity.local_id||activityNoteKey(activity)),isNewActivity=container.dataset.activityId!==activityKey;container.dataset.activityId=activityKey;drawActivityRoute(points,container,0,0,1,sportColor(activity.sport));const currentMap=activityRouteMaps.get(container);if(currentMap&&currentMap.getSource("activity-route")){currentMap.resize();if(isNewActivity)fitActivityRoute(currentMap,points,17)};const reset=document.getElementById("activity-route-reset");reset.onclick=()=>{const map=activityRouteMaps.get(container);if(map)fitActivityRoute(map,points,17)}}
-async function loadStravaActivityStreams(activity,cadenceUnit,isRun,isRide){if(activity._loadingStreams)return;activity._loadingStreams=true;let activityId=String(activity.strava_id||"");let requestKey=activityId||"lookup:"+activityNoteKey(activity);activeActivityStreamId=requestKey;try{if(!activityId){activity._matchingStrava=true;renderActivityRoute(activity,isRun||isRide||["Alpine Ski","Hike","Walk","Snowboard","Snowshoe"].includes(activity.sport));const params=new URLSearchParams({date:activity.date||"",sport:activity.sport||"",distance_km:String(activity.distance_km||0),moving_s:String(activity.moving_s||0)});const matchResponse=await fetch("/api/strava/activity-match?"+params);const matchData=await matchResponse.json();if(!matchResponse.ok||!matchData.activity)throw new Error(matchData.error||"No encontramos la sesión en Strava.");activity.strava_id=matchData.activity.strava_id;activity.summary_polyline=matchData.activity.summary_polyline||activity.summary_polyline||"";try{const matches=JSON.parse(localStorage.getItem("athleteStravaActivityMatchesV1")||"{}");matches[activityNoteKey(activity)]=activity.strava_id;localStorage.setItem("athleteStravaActivityMatchesV1",JSON.stringify(matches))}catch{}activity._matchingStrava=false;activityId=String(activity.strava_id);if(activeActivityStreamId!==requestKey||activeActivityKey!==activityNoteKey(activity))return;requestKey=activityId;activeActivityStreamId=requestKey;if(!activity.route?.length&&activity.summary_polyline){activity.route=decodeActivityPolyline(activity.summary_polyline);activity._routeIsSummary=!!activity.route.length}renderActivityRoute(activity,isRun||isRide||["Alpine Ski","Hike","Walk","Snowboard","Snowshoe"].includes(activity.sport))}
+async function loadStravaActivityStreams(activity,cadenceUnit,isRun,isRide){if(activity._loadingStreams)return;activity._loadingStreams=true;let activityId=String(activity.strava_id||"");let requestKey=activityId||"lookup:"+activityNoteKey(activity);activeActivityStreamId=requestKey;try{if(!activityId){activity._matchingStrava=true;renderActivityRoute(activity,isRun||isRide||["Alpine Ski","Hike","Walk","Snowboard","Snowshoe"].includes(activity.sport));const params=new URLSearchParams({date:activity.date||"",sport:activity.sport||"",distance_km:String(activity.distance_km||0),moving_s:String(activity.moving_s||0)});const matchResponse=await fetch("/api/strava/activity-match?"+params);const matchData=await matchResponse.json();if(!matchResponse.ok||!matchData.activity)throw new Error(matchData.error||"No encontramos la sesión en Strava.");activity.strava_id=matchData.activity.strava_id;activity.summary_polyline=matchData.activity.summary_polyline||activity.summary_polyline||"";activity._matchingStrava=false;activityId=String(activity.strava_id);if(activeActivityStreamId!==requestKey||activeActivityKey!==activityNoteKey(activity))return;requestKey=activityId;activeActivityStreamId=requestKey;if(!activity.route?.length&&activity.summary_polyline){activity.route=decodeActivityPolyline(activity.summary_polyline);activity._routeIsSummary=!!activity.route.length}renderActivityRoute(activity,isRun||isRide||["Alpine Ski","Hike","Walk","Snowboard","Snowshoe"].includes(activity.sport))}
  const detailsOnly=activity.samples?.length>300&&(!isRun&&!isRide||activity.route?.length);
  const response=await fetch('/api/strava/activity/'+encodeURIComponent(activityId)+'/streams'+(detailsOnly?'?review=details':''));
  const data=await response.json();
@@ -1155,7 +1154,6 @@ async function loadStravaActivityStreams(activity,cadenceUnit,isRun,isRide){if(a
  if(!detailsOnly&&!data.stream_error){
   activity._routeLoaded=true;
   if(samples.length>=2){activity.samples=samples;activity.sample_count=samples.length}
-  cacheStravaSamples(activity,samples,route);
  }
  if(activeActivityStreamId===requestKey&&activeActivityKey===activityNoteKey(activity)){
   displayStory(activity,data.stream_error?'No se han podido actualizar las muestras de Strava.':'');
@@ -1164,17 +1162,7 @@ async function loadStravaActivityStreams(activity,cadenceUnit,isRun,isRide){if(a
   renderActivityChart(activity,cadenceUnit,isRun,isRide);
   if(!activity.samples?.length)document.getElementById('detail-chart-empty').textContent='Strava no ha facilitado muestras para esta sesión.';
  }
- // The gallery is session-only. Never persist signed media links.
- try{
-  const saved=readSavedActivities();
-  const row=saved.find(r=>String(r.strava_id)===activityId)||saved.find(r=>!r.strava_id&&activityNoteKey(r)===activityNoteKey(activity));
-  if(row){
-   const before=JSON.stringify(row);
-   for(const field of metrics)if(Number(summary[field])>0)row[field]=summary[field];
-   if(samples.length>=2){row.samples=compactStreamSamples(samples,300);row.sample_count=row.samples.length}
-   if(before!==JSON.stringify(row))localStorage.setItem('athleteLocalActivitiesV1',JSON.stringify(saved));
-  }
- }catch{}
+ // Keep this detail in memory. A read must never replace the shared activity history.
  if(samples.length)renderPredictions();
  }catch(error){
   if(activeActivityStreamId===requestKey&&activeActivityKey===activityNoteKey(activity)){
@@ -2285,9 +2273,9 @@ async function refreshAthleteProfileStrava(){
   }catch(error){status.textContent="No se pudo comprobar Strava";copy.textContent=error.message||"Inicia el servicio local para gestionar la conexión.";feedback.dataset.state="error";feedback.textContent=error.message||"No se pudo comprobar Strava."}
 }
 </script>
-<script src="/hybrid-ui.js?v=activity30"></script>
-<script src="/product-ui.js?v=activity30"></script>
-<script src="/account-runtime.js"></script>
+<script src="/hybrid-ui.js?v=activity30b"></script>
+<script src="/product-ui.js?v=activity30b"></script>
+<script src="/account-runtime.js?v=activity30b"></script>
 
 <script>startAppAuth();</script>
 <script src="/mobile-runtime.js"></script>
@@ -2335,6 +2323,6 @@ async function refreshAthleteProfileStrava(){
   }
   @media(max-width:380px){.content{padding-left:10px;padding-right:10px}.topbar{padding-left:11px;padding-right:11px}.mobile-dock{padding-left:4px;padding-right:4px}.mobile-dock button{font-size:9px}.stats{gap:6px}.stat{padding:10px}.value{font-size:20px}}
 </style>
-<link rel="stylesheet" href="/product-ui.css?v=activity30">
+<link rel="stylesheet" href="/product-ui.css?v=activity30b">
 <style>.nav [data-page="nutrition"],.mobile-more-panel [data-page="nutrition"]{display:none!important}</style>
 </body></html>
