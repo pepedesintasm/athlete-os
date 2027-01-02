@@ -3,6 +3,22 @@ function trainingAdherence(plans,activities,today){
  const seen=new Set(),rows=(activities||[]).filter(a=>{const id=String(a.strava_id||a.id||[a.date,a.sport,a.moving_s,a.distance_km].join('|'));if(seen.has(id)||String(a.date).slice(0,10)>today)return false;seen.add(id);return true;});
  return plans.map(p=>{const actual=rows.filter(a=>String(a.date).slice(0,10)===p.key),sports=[...new Set(p.sports||[])],matched=sports.filter(s=>actual.some(a=>a.sport===s)),missing=sports.filter(s=>!matched.includes(s));return {key:p.key,day:p.day,title:p.title,matched,missing,actual:actual.length,status:actual.length?(missing.length?'Actividad distinta o parcial':'Disciplinas registradas'):p.key>today?'Por llegar':!sports.length?'Descanso previsto':p.key===today?'Pendiente de hoy':'Sin registro',past:p.key<today};});
 }
+// A generated focus may describe an interval that was moved or replaced.
+function projectWeekSummary(week){
+ const rows=Object.values(week.plans||{});
+ const edited=rows.filter(p=>p.manual||p.adjusted);
+ if(!edited.length)return {
+  focus:week.week_focus||week.phase_label||'Plan orientativo',
+  caption:'Propuesta · se revisa con tu actividad',
+  detail:week.basis?.adaptation_reason||'Se ajustará con tus próximos registros.'
+ };
+ const active=rows.filter(p=>p.sports?.some(s=>s==='Ride'||s==='Run'));
+ const brick=active.find(p=>p.sports.includes('Ride')&&p.sports.includes('Run'));
+ const focus=brick?.title||(!active.length?'Recuperación':active.length===1?active[0].title:active.length+' días de entrenamiento');
+ const full=edited.length===rows.length;
+ return {focus:focus||'Plan personalizado',caption:full?'Plan personalizado':edited.length+(edited.length===1?' día personalizado':' días personalizados'),
+  detail:full?'Tus cambios se conservan en Entrenamiento.':'Los días personalizados se conservan. El resto se ajusta con tu actividad.'};
+}
 function renderHybridHub(ctx){
  const {parent,goals,server,activities,today,adaptation}=ctx;
  let plans=ctx.plans.map(p=>enduranceOnlyPlan(p.completedPrescription?{...p.completedPrescription,completion:p.completion}:p));
@@ -49,11 +65,12 @@ function renderHybridHub(ctx){
    if(past)d.classList.add(complete?'week-done':sessions?'week-active':'week-empty');
    const badge=current?'AHORA':!past?'PRÓXIMO PASO':complete?'✓ COMPLETADA':sessions?'ENTRENADA':'SIN REGISTROS';
    const stats=sessions+(sessions===1?' sesión':' sesiones')+' · '+days+(days===1?' día activo':' días activos');
-   const sum=el('summary');sum.append(el('span',badge,'hybrid-kicker'),el('strong','Semana del '+dateLabel(week.week)),el('span',week.week_focus||week.phase_label||'Plan orientativo','project-week-phase'),el('small',ev.status==='future'?'Propuesta · se revisa con tu actividad':stats+(past&&targets.length?' · '+covered+'/'+targets.length+' días con los deportes previstos':'')));
+   const summary=projectWeekSummary(week);
+   const sum=el('summary');sum.append(el('span',badge,'hybrid-kicker'),el('strong','Semana del '+dateLabel(week.week)),el('span',summary.focus,'project-week-phase'),el('small',ev.status==='future'?summary.caption:stats+(past&&targets.length?' · '+covered+'/'+targets.length+' días con los deportes previstos':'')));
    const strip=el('div',null,'week-ribbon');for(const entry of Object.values(week.plans)){const mark=el('span',entry.day.slice(0,3),enduranceDiscipline(entry));mark.title=entry.title;if(past&&entry.actual?.length)mark.title+=' · Actividad registrada';
     mark.setAttribute('aria-label',entry.day+' · '+mark.title);
     strip.append(mark)}sum.append(strip);d.append(sum);const mix=el('div',null,'project-week-mix');for(const [sport,icon]of [['Run','🏃'],['Ride','🚴']])mix.append(el('span',icon+' '+Object.values(week.plans).filter(p=>p.sports?.includes(sport)).length+' sesiones'));d.append(mix);
-   const explanation=ev.status==='future'?(week.basis?.adaptation_reason||'Se ajustará con tus próximos registros.'):ev.status==='past'?'Semana cerrada · plan y registros finales.':'Sincronizado con Entrenamiento.';if(ev.status!=='current')d.append(el('p',explanation));
+   const explanation=ev.status==='future'?summary.detail:ev.status==='past'?'Semana cerrada · plan y registros finales.':'Sincronizado con Entrenamiento.';if(ev.status!=='current')d.append(el('p',explanation));
    const daysGrid=el('div',null,'hybrid-preview-days');d.open=false;for(const raw of Object.values(week.plans)){const p=enduranceOnlyPlan(raw);const day=el('details',null,'project-session '+enduranceDiscipline(p));const row=el('summary');row.append(el('b',p.day.slice(0,3)+' '+Number(p.key.slice(-2))),el('span',p.title),el('small',(p.duration||'')+(ev.status==='past'?' · '+(statuses[p.evidence_status]||'Sin registro'):'')));day.append(row);const preview=el('div',null,'project-chart-preview');preview.innerHTML=enduranceChart(p)||'<div class="project-rest-preview">'+(enduranceDiscipline(p)==='race'?'🏁 4 · 20 · 4 km':p.groups?.length?'Ver bloques':'☾')+'</div>';row.append(preview);
     if(ev.status==='past'&&p.actual?.length)day.append(el('p','Registrado: '+p.actual.map(a=>labels[a.sport]||a.sport).join(' + '),'project-recorded'));
     if(p.manual)day.append(el('small','Ajustado por ti · se conserva'));
@@ -84,7 +101,7 @@ function openProjectSettings(goals){
   form.onsubmit=async e=>{e.preventDefault();if(!start.value||!race.value||!indoor.value||race.value<start.value||(half.value&&half.value<=race.value)){status.textContent='Revisa las fechas: el duatlón debe ir después del inicio y la media después del duatlón.';return;}if([...dates(blocked),...dates(vacation)].some(x=>!/^\d{4}-\d{2}-\d{2}$/.test(x)||!Number.isFinite(Date.parse(x))||new Date(x).toISOString().slice(0,10)!==x)){status.textContent='Revisa las fechas. Usa AAAA-MM-DD.';return;}if(Boolean(easy.value)!==Boolean(reps.value)){status.textContent='Completa ambos ritmos o borra los dos.';return;}save.disabled=true;try{const merged={...goals,name:'Duatlón Sprint',date:race.value,hybrid:{...goals.hybrid,valdebebas:race.value==="2027-02-07"&&easy.value?{easy:easy.value,reps:reps.value}:null,calendar_enabled:true,unavailable:dates(blocked),holidays:dates(vacation),enabled:true,start:start.value,indoor_until:indoor.value,half_date:half.value||null,race_km:[4,20,4],half_target_sec_km:300,half_aspiration_sec_km:[280,290],strength_priority:true}};localStorage.setItem('athleteGoalsV1',JSON.stringify(merged));if(localStorage.getItem('athleteTrainingLongRideDayV1')===null)localStorage.setItem('athleteTrainingLongRideDayV1','6');await window.flushAthleteStateSync();await loadTrainingServerPlan();dialog.close();dialog.remove();}catch(e){status.textContent='No se ha podido confirmar el guardado. Reintenta con conexión.';save.disabled=false;}};
   document.body.append(dialog);dialog.showModal();dialog.addEventListener('cancel',()=>dialog.remove());
 }
-if(typeof module!=='undefined')module.exports={trainingAdherence};
+if(typeof module!=='undefined')module.exports={trainingAdherence,projectWeekSummary};
 
 function interpretTrainingComment(text){
  const value=String(text||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
